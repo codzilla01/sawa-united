@@ -1,0 +1,14 @@
+{
+  "name": "sawa-united",
+  "version": "1.0.0",
+  "description": "SAWA UNITED corporate website and admin dashboard (zero npm dependencies; Node.js 22.5+).",
+  "private": true,
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "build": "node -e \"console.log('nothing to build')\"",
+    "start": "node server.js",
+    "create-admin": "node scripts/create-admin.js",
+    "reset-2fa": "node scripts/reset-2fa.js",
+    "test": "node tests/smoke.js"
+  }
+}

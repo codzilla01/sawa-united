@@ -1,0 +1,461 @@
+﻿(() => {
+'use strict';
+const LANGS = ['ar', 'en', 'fr'];
+const SLUGS = { cars: 'cars', realestate: 'real-estate', grains: 'grains', petroleum: 'petroleum' };
+const SEC_BY_SLUG = Object.fromEntries(Object.entries(SLUGS).map(([k, v]) => [v, k]));
+const ITEM_TYPE = { cars: 'car', realestate: 'property', grains: 'product', petroleum: 'petservice' };
+const LOGIN_TXT = {
+  ar: { title: 'تسجيل الدخول', user: 'اسم المستخدم', pass: 'كلمة المرور', go: 'دخول', cancel: 'إلغاء', invalid: 'بيانات الدخول غير صحيحة.', locked: 'محاولات كثيرة. حاول بعد قليل.', fail: 'تعذر الاتصال بالخادم.', code: 'رمز التحقق', hint: 'أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة، أو أحد رموز الاسترداد.' },
+  en: { title: 'Sign in', user: 'Username', pass: 'Password', go: 'Sign in', cancel: 'Cancel', invalid: 'Invalid credentials.', locked: 'Too many attempts. Try again later.', fail: 'Could not reach the server.', code: 'Verification code', hint: 'Enter the 6-digit code from your authenticator app, or a recovery code.' },
+  fr: { title: 'Connexion', user: 'Nom d’utilisateur', pass: 'Mot de passe', go: 'Se connecter', cancel: 'Annuler', invalid: 'Identifiants invalides.', locked: 'Trop de tentatives. Réessayez plus tard.', fail: 'Serveur injoignable.', code: 'Code de vérification', hint: 'Saisissez le code à 6 chiffres de votre application d’authentification, ou un code de secours.' }
+};
+const ICONS = {
+  wa: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16.04 3C9.4 3 4 8.4 4 15.03c0 2.12.55 4.18 1.6 6L4 28l7.17-1.88a12 12 0 0 0 4.87 1.02h.01C22.68 27.14 28 21.74 28 15.1A12.03 12.03 0 0 0 16.04 3zm0 21.9h-.01a9.97 9.97 0 0 1-5.08-1.39l-.36-.22-3.78.99 1.01-3.69-.24-.38a9.96 9.96 0 0 1-1.53-5.3c0-5.5 4.48-9.98 10-9.98 2.67 0 5.18 1.04 7.06 2.93a9.9 9.9 0 0 1 2.92 7.06c0 5.5-4.48 9.98-9.99 9.98zm5.47-7.47c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.27-.47-2.42-1.49-.9-.8-1.5-1.78-1.67-2.08-.17-.3-.02-.46.13-.61.14-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.23 1.36.2 1.87.12.57-.08 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.13-.27-.2-.57-.35z"/></svg>',
+  cars: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 30v-6l5-9h22l6 9h3v6z"/><circle cx="14" cy="32" r="4" fill="#0b0b0c"/><circle cx="34" cy="32" r="4" fill="#0b0b0c"/><path d="M12 24h24"/></svg>',
+  realestate: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 42V20l12-8v30M20 42V8l20 8v26M6 42h36M26 20h4M26 28h4M26 36h4M12 26h4M12 34h4"/></svg>',
+  grains: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 44V16M24 16c-5-1-7-5-7-9 5 1 7 5 7 9zM24 16c5-1 7-5 7-9-5 1-7 5-7 9zM24 28c-5-1-7-5-7-9 5 1 7 5 7 9zM24 28c5-1 7-5 7-9-5 1-7 5-7 9zM24 40c-5-1-7-5-7-9 5 1 7 5 7 9zM24 40c5-1 7-5 7-9-5 1-7 5-7 9z"/></svg>',
+  petroleum: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 5C16 16 11 22 11 29a13 13 0 0 0 26 0c0-7-5-13-13-24z"/><path d="M18 30a6 6 0 0 0 6 6"/></svg>'
+};
+
+let lang = 'ar', S = {}, OV = {}, curSection = 'home', navSeq = 0;
+const cache = {};
+
+/* ---------- utils ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+function add(e, kids) { for (const k of kids.flat(Infinity)) { if (k == null || k === false) continue; e.append(k.nodeType ? k : document.createTextNode(String(k))); } }
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
+  }
+  add(e, kids); return e;
+}
+const icon = name => { const s = document.createElement('span'); s.innerHTML = ICONS[name]; s.style.display = 'contents'; return s; };
+const t = (k, vars) => {
+  let s = (OV[lang] && OV[lang][k]) || (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
+  if (vars) for (const [a, b] of Object.entries(vars)) s = s.replaceAll('{' + a + '}', b);
+  return s;
+};
+const ml = o => (o && (o[lang] || o.ar || o.en || o.fr)) || '';
+const lines = o => ml(o).split('\n').map(x => x.trim()).filter(Boolean);
+const num = n => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : lang).format(n);
+const money = (n, cur) => n == null ? '' : `${num(n)} ${cur || ''}`.trim();
+const optLabel = v => v ? t('opt.' + v) : '';
+const L = p => `/${lang}${p || ''}`;
+const sectionPath = (sec, id) => L(`/${SLUGS[sec]}${id ? '/' + id : ''}`);
+
+async function api(url, opts) {
+  const r = await fetch(url, opts); if (!r.ok) throw new Error(r.status); return r.json();
+}
+function items(type) {
+  const c = cache[type];
+  if (c && Date.now() - c.t < 60000) return c.p;
+  const p = api('/api/public/items?type=' + type); cache[type] = { t: Date.now(), p };
+  p.catch(() => delete cache[type]); return p;
+}
+function track(type, section, itemType, itemId) {
+  const body = { type, section, lang }; if (itemId != null) { body.item_type = itemType; body.item_id = itemId; }
+  fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
+}
+function toast(msg) { const e = h('div', { class: 'toast', role: 'status' }, msg); document.body.append(e); setTimeout(() => e.remove(), 3500); }
+
+/* ---------- unified WhatsApp component ---------- */
+function waNumber() {
+  const m = /^https?:\/\/wa\.me\/(\d{10,15})\/?$/.exec(S.whatsapp_url || '');
+  if (m) return m[1];
+  let p = String(S.phone || '').replace(/[^\d+]/g, '');
+  if (p.startsWith('+')) p = p.slice(1); else if (p.startsWith('00')) p = p.slice(2); else if (/^0\d{9,10}$/.test(p)) p = '20' + p.slice(1);
+  return /^\d{10,15}$/.test(p) ? p : '';
+}
+function waButton(message, ctx = {}) {
+  const a = h('a', { class: 'wa-btn', href: S.whatsapp_url, target: '_blank', rel: 'noopener noreferrer' }, icon('wa'), t('wa'));
+  a.addEventListener('click', () => {
+    track('wa', ctx.section || curSection, ctx.itemType, ctx.itemId);
+    const msg = typeof message === 'function' ? message() : message;
+    // wa.me/message/... cannot carry text; with the company number we can prefill the chat.
+    const num = waNumber();
+    a.href = msg && num ? `https://wa.me/${num}?text=${encodeURIComponent(msg)}` : S.whatsapp_url;
+    if (msg && navigator.clipboard) navigator.clipboard.writeText(msg).catch(() => {});
+  });
+  return a;
+}
+function waFloat() {
+  const a = h('a', { class: 'wa-float', href: S.whatsapp_url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': t('wa') }, icon('wa'));
+  a.addEventListener('click', () => track('wa', curSection));
+  return a;
+}
+
+/* ---------- shared UI ---------- */
+function setMeta(title, desc) {
+  const co = ml(S.company_name);
+  document.title = title && title !== co ? `${title} | ${co}` : co;
+  const m = $('meta[name=description]'); if (m && desc) m.setAttribute('content', desc);
+}
+const state = (kind) => kind === 'loading' ? h('div', { class: 'state' }, h('div', { class: 'spin' }), t('common.loading')) : h('div', { class: 'state' }, t(kind === 'error' ? 'common.error' : 'common.empty'));
+function ph(sec) { return h('div', { class: 'ph' }, icon(sec)); }
+function badge(status) { return h('span', { class: 'badge' + (status === 'available' ? '' : ' off') }, optLabel(status)); }
+function link(href, cls, ...kids) { return h('a', { href, class: cls, 'data-link': '' }, ...kids); }
+function spec(label, value) { return value || value === 0 ? h('div', { class: 'spec' }, h('small', null, label), h('b', null, String(value))) : null; }
+function textBlock(label, o) { const v = typeof o === 'string' ? o : ml(o); return v ? h('div', null, h('h3', null, label), h('div', { class: 'txt' }, v)) : null; }
+function listBlock(label, o) { const ls = lines(o); return ls.length ? h('div', null, h('h3', null, label), h('ul', { class: 'list' }, ls.map(x => h('li', null, x)))) : null; }
+function distinct(arr, fn) { return [...new Set(arr.map(fn).filter(Boolean))]; }
+function sel(label, options, value, onchange, allLabel) {
+  const s = h('select', { onchange: e => onchange(e.target.value) }, h('option', { value: '' }, allLabel || t('common.all')), options.map(o => h('option', { value: o.v, selected: o.v === value }, o.l)));
+  return h('label', { class: 'f' }, label, s);
+}
+function inp(label, type, value, onchange, ph) {
+  return h('label', { class: 'f' }, label, h('input', { type, value: value ?? '', placeholder: ph || '', min: type === 'number' ? 0 : null, oninput: e => onchange(e.target.value) }));
+}
+function gallery(images, white, sec) {
+  if (!images || !images.length) return h('div', { class: 'gal' }, h('div', { class: 'main' }, ph(sec)));
+  const main = h('img', { src: images[0], alt: '', width: 800, height: 600 });
+  const btns = images.map((src, i) => {
+    const b = h('button', { type: 'button', 'aria-label': `${t('common.gallery')} ${i + 1}`, 'aria-current': i === 0 ? 'true' : 'false', onclick: () => { main.src = src; btns.forEach(x => x.setAttribute('aria-current', x === b ? 'true' : 'false')); } }, h('img', { src, alt: '', loading: 'lazy' }));
+    return b;
+  });
+  return h('div', { class: 'gal' + (white ? ' white' : '') }, h('div', { class: 'main' }, main), images.length > 1 ? h('div', { class: 'thumbs' }, btns) : null);
+}
+function crumbs(sec, name) {
+  return h('nav', { class: 'crumb wrap', 'aria-label': 'breadcrumb' }, link(L('/'), '', t('nav.home')), ' / ', name ? link(sectionPath(sec), '', t('nav.' + sec)) : t('nav.' + sec), name ? ' / ' + name : '');
+}
+function pageHead(sec, title, sub) { return h('section', { class: 'sec' }, h('div', { class: 'wrap' }, h('div', { class: 'sechead' }, h('div', null, h('div', { class: 'kicker' }, t('nav.' + sec)), h('h2', null, title), sub ? h('p', { class: 'sub' }, sub) : null)))); }
+
+/* ---------- cards ---------- */
+function carCard(c) {
+  const img = c.images && c.images[0];
+  return link(sectionPath('cars', c.id), 'card', img ? h('img', { src: img, alt: ml(c.name), loading: 'lazy', width: 600, height: 450 }) : ph('cars'),
+    h('div', { class: 'body' }, h('h3', null, ml(c.name)),
+      h('div', { class: 'meta' }, [c.brand, c.model, c.year].filter(Boolean).join(' · '), c.seats ? `${c.seats} ${t('f.seats')}` : null, c.transmission ? optLabel(c.transmission) : null),
+      h('div', { class: 'meta' }, [c.country ? optLabel(c.country) : null, ml(c.city)].filter(Boolean).join(' · ')),
+      h('div', null, badge(c.status)),
+      h('div', { class: 'price' }, c.price_daily != null ? `${money(c.price_daily, c.currency)} / ${t('per.day')}` : t('price.contact'))));
+}
+function propCard(p) {
+  const img = p.images && p.images[0];
+  return link(sectionPath('realestate', p.id), 'card', img ? h('img', { src: img, alt: ml(p.title), loading: 'lazy', width: 600, height: 450 }) : ph('realestate'),
+    h('div', { class: 'body' }, h('h3', null, ml(p.title)), h('div', { class: 'meta' }, optLabel(p.ptype), p.size ? `${num(p.size)} ${t('f.sqm')}` : null),
+      h('div', { class: 'meta' }, [optLabel(p.country), ml(p.city), ml(p.district)].filter(Boolean).join(' · ')), h('div', null, badge(p.status)),
+      h('div', { class: 'price' }, p.price != null ? money(p.price, p.currency) : t('price.contact'))));
+}
+function prodCard(p) {
+  const img = p.images && p.images[0];
+  return link(sectionPath('grains', p.id), 'card white', img ? h('img', { src: img, alt: ml(p.name), loading: 'lazy', width: 600, height: 450 }) : ph('grains'),
+    h('div', { class: 'body' }, h('h3', null, ml(p.name)), h('div', { class: 'meta' }, ml(p.origin) ? `${t('f.origin')}: ${ml(p.origin)}` : null), p.description ? h('div', { class: 'meta' }, ml(p.description).slice(0, 110)) : null));
+}
+function svcCard(s) {
+  const img = s.images && s.images[0];
+  return link(sectionPath('petroleum', s.id), 'card', img ? h('img', { src: img, alt: ml(s.name), loading: 'lazy', width: 600, height: 450 }) : ph('petroleum'),
+    h('div', { class: 'body' }, h('h3', null, ml(s.name)), h('div', { class: 'meta' }, ml(s.description).slice(0, 140))));
+}
+function routeCard(r, sec) {
+  return h('div', { class: 'route' }, h('h4', null, ml(r.title)), r.description ? h('p', null, ml(r.description)) : null,
+    waButton(t('msg.route', { name: ml(r.title) }), { section: sec }));
+}
+const grid = (nodes) => h('div', { class: 'grid reveal' }, nodes);
+
+/* ---------- pages ---------- */
+async function pageHome() {
+  const order = (S.home_order && S.home_order.length ? S.home_order : ['cars', 'realestate', 'grains', 'petroleum']);
+  const co = ml(S.company_name);
+  setMeta(co, ml(S.seo_description));
+  const hero = h('section', { class: 'hero' + (S.hero_image ? ' img' : ''), style: S.hero_image ? `background-image:url('${S.hero_image}')` : null },
+    h('div', { class: 'wrap' }, h('h1', null, ml(S.tagline) || co), h('div', { class: 'row' }, link(sectionPath('cars'), 'btn btn-gold', t('home.cta')), waButton(t('msg.general', { company: co }), { section: 'home' }))));
+  // "Our activities": products stay hidden until a section is tapped; they hide again after 10 s without interaction.
+  const SECS = { cars: ['car', carCard], realestate: ['property', propCard], grains: ['product', prodCard], petroleum: ['petservice', svcCard] };
+  const panel = h('div', { class: 'act-panel', hidden: true, 'aria-live': 'polite' });
+  let openSec = null, timer = null, token = 0;
+  const tileEls = {};
+  const closePanel = () => { clearTimeout(timer); openSec = null; token++; panel.hidden = true; panel.replaceChildren(); Object.values(tileEls).forEach(e => { e.classList.remove('on'); e.setAttribute('aria-expanded', 'false'); }); };
+  const arm = () => { clearTimeout(timer); if (openSec) timer = setTimeout(closePanel, 10000); };
+  ['pointerdown', 'pointermove', 'touchstart', 'keydown', 'scroll', 'wheel'].forEach(ev => panel.addEventListener(ev, arm, { passive: true }));
+  const openPanel = async sec => {
+    if (openSec === sec) { closePanel(); return; }
+    closePanel(); openSec = sec; const my = ++token;
+    tileEls[sec].classList.add('on'); tileEls[sec].setAttribute('aria-expanded', 'true');
+    panel.hidden = false; panel.replaceChildren(state('loading')); arm();
+    let list = [];
+    try { list = await items(SECS[sec] ? SECS[sec][0] : sec); } catch {}
+    if (my !== token) return;
+    let shown = list;
+    if (sec === 'cars') shown = [...list.filter(c => c.featured), ...list.filter(c => !c.featured)].filter(c => c.status === 'available');
+    const card = SECS[sec] ? SECS[sec][1] : null;
+    panel.replaceChildren(h('h3', { class: 'act-title' }, t('nav.' + sec)),
+      shown.length && card ? grid(shown.slice(0, 6).map(card)) : state('empty'),
+      h('div', { class: 'row', style: 'margin-top:16px' }, link(sectionPath(sec), 'btn btn-gold', t('home.cars.all')), waButton(t('msg.general', { company: co }), { section: sec })));
+    arm();
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  const tiles = h('div', { class: 'tiles' }, order.map(sec => {
+    const el = h('button', { type: 'button', class: 'tile', 'aria-expanded': 'false' }, S['img_' + sec] ? h('img', { src: S['img_' + sec], alt: '', loading: 'lazy' }) : null, h('span', { class: 'ic' }, icon(sec)),
+      h('div', { class: 't' }, h('h3', null, t('nav.' + sec)), h('p', null, t('card.' + sec)), h('span', { class: 'go' }, t('home.explore') + (lang === 'ar' ? ' ←' : ' →'))));
+    el.addEventListener('click', () => openPanel(sec)); tileEls[sec] = el; return el;
+  }));
+  const countries = lines(S.countries);
+  const presence = h('section', { class: 'sec' }, h('div', { class: 'wrap' }, h('div', { class: 'kicker' }, t('presence.title')), h('h2', null, ml(S.presence_text) ? ml(S.presence_text) : t('presence.default')),
+    ml(S.hq) ? h('p', { class: 'sub' }, `${t('presence.sub')} ${ml(S.hq)}`) : null, h('div', { class: 'chips' }, countries.map(c => h('span', { class: 'chip' }, c)))));
+  return h('div', null, hero, h('section', { class: 'sec acts' }, h('div', { class: 'wrap' }, h('h2', null, t('home.sections')), tiles, panel)), presence);
+}
+
+async function pageCars() {
+  setMeta(t('cars.title'), t('cars.sub'));
+  const holder = h('div', { class: 'wrap' }, state('loading'));
+  const root = h('div', null, pageHead('cars', t('cars.title'), t('cars.sub')), h('section', { class: 'sec', style: 'padding-top:0' }, holder));
+  items('car').then(cars => {
+    const f = { q: '', country: '', city: '', brand: '', status: '' };
+    const out = h('div'), bar = h('div', { class: 'filters' });
+    const draw = () => {
+      const q = f.q.toLowerCase();
+      const res = cars.filter(c => (!q || `${ml(c.name)} ${c.brand} ${c.model}`.toLowerCase().includes(q)) && (!f.country || c.country === f.country) && (!f.city || ml(c.city) === f.city) && (!f.brand || c.brand === f.brand) && (!f.status || c.status === f.status));
+      out.replaceChildren(h('p', { class: 'count' }, `${num(res.length)} ${t('common.results')}`), res.length ? grid(res.map(carCard)) : state('empty'));
+    };
+    const buildBar = () => bar.replaceChildren(inp(t('common.search'), 'search', f.q, v => { f.q = v; draw(); }),
+      sel(t('f.country'), distinct(cars, c => c.country).map(v => ({ v, l: optLabel(v) })), f.country, v => { f.country = v; draw(); }),
+      sel(t('f.city'), distinct(cars, c => ml(c.city)).map(v => ({ v, l: v })), f.city, v => { f.city = v; draw(); }),
+      sel(t('f.brand'), distinct(cars, c => c.brand).map(v => ({ v, l: v })), f.brand, v => { f.brand = v; draw(); }, t('cars.brand')),
+      sel(t('f.status'), ['available', 'unavailable'].map(v => ({ v, l: optLabel(v) })), f.status, v => { f.status = v; draw(); }),
+      h('button', { class: 'btn btn-line', type: 'button', onclick: () => { Object.assign(f, { q: '', country: '', city: '', brand: '', status: '' }); buildBar(); draw(); } }, t('common.reset')));
+    holder.replaceChildren(...(cars.length ? [bar, out] : [state('empty')])); if (cars.length) { buildBar(); draw(); }
+  }).catch(() => holder.replaceChildren(state('error')));
+  return root;
+}
+
+function rentalBox(c) {
+  const co = ml(S.company_name);
+  const from = h('input', { type: 'datetime-local', id: 'rf' }), to = h('input', { type: 'datetime-local', id: 'rt' });
+  const notes = h('textarea', { rows: 2, maxlength: 500, placeholder: t('rent.notes.ph') });
+  const calc = h('div', { class: 'calc', 'aria-live': 'polite' }, t('rent.pick'));
+  let info = null, seq = 0;
+  const fmtDt = v => new Date(v).toLocaleString(lang === 'ar' ? 'ar-EG' : lang, { dateStyle: 'medium', timeStyle: 'short' });
+  const estimate = days => {
+    let rest = days, total = 0;
+    if (c.price_monthly != null && rest >= 30) { const m = Math.floor(rest / 30); total += m * c.price_monthly; rest -= m * 30; }
+    if (c.price_weekly != null && rest >= 7) { const w = Math.floor(rest / 7); total += w * c.price_weekly; rest -= w * 7; }
+    if (c.price_daily != null) total += rest * c.price_daily; else if (rest > 0 && !total) return null;
+    return total;
+  };
+  const update = async () => {
+    info = null; const my = ++seq;
+    if (c.status !== 'available') { calc.replaceChildren(h('span', { class: 'bad' }, t('rent.unavailable'))); return; }
+    if (!from.value || !to.value) { calc.replaceChildren(t('rent.pick')); return; }
+    const ms = new Date(to.value) - new Date(from.value);
+    if (!(ms > 0)) { calc.replaceChildren(h('span', { class: 'bad' }, t('rent.invalid'))); return; }
+    const days = Math.ceil(ms / 864e5), est = estimate(days);
+    info = { days, price: est == null ? t('price.contact') : money(est, c.currency) };
+    calc.replaceChildren(t('rent.checking'));
+    let av = null; try { av = await api(`/api/public/cars/${c.id}/availability?from=${from.value.slice(0, 10)}&to=${to.value.slice(0, 10)}`); } catch {}
+    if (my !== seq) return;
+    info.av = av;
+    calc.replaceChildren(h('div', null, `${t('rent.duration')}: `, h('b', null, `${num(days)} ${t('rent.days')}`)), h('div', null, `${t('rent.estimate')}: `, h('b', null, info.price)),
+      av ? h('div', { class: av.available ? 'ok' : 'bad' }, av.available ? t('rent.ok') : t('rent.busy')) : null);
+  };
+  const now = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16); from.min = to.min = now;
+  from.addEventListener('change', () => { if (to.value && to.value <= from.value) to.value = ''; to.min = from.value || now; update(); }); to.addEventListener('change', update);
+  const msg = () => info && from.value && to.value ? t('msg.rent', { name: ml(c.name), from: fmtDt(from.value), to: fmtDt(to.value), days: num(info.days), price: info.price, notes: notes.value.trim() ? `\n*${t('rent.notes')}:* ${notes.value.trim()}\n` : '' }) : t('msg.car', { name: ml(c.name) });
+  return h('div', { class: 'box' }, h('h3', null, t('rent.title')), h('div', { class: 'two' }, h('label', { class: 'f' }, t('rent.pickup'), from), h('label', { class: 'f' }, t('rent.return'), to)), calc,
+    h('label', { class: 'f' }, t('rent.notes'), notes),
+    waButton(msg, { section: 'cars', itemType: 'car', itemId: c.id }), h('p', { class: 'note' }, t('rent.note')));
+}
+
+async function pageCar(id) {
+  const c = await api('/api/public/items/' + id);
+  if (c.type !== 'car') throw new Error('404');
+  setMeta(ml(c.name), ml(c.description).slice(0, 160)); track('view', 'cars', 'car', c.id);
+  const prices = [c.price_daily != null ? `${money(c.price_daily, c.currency)} / ${t('per.day')}` : null, c.price_weekly != null ? `${money(c.price_weekly, c.currency)} / ${t('per.week')}` : null, c.price_monthly != null ? `${money(c.price_monthly, c.currency)} / ${t('per.month')}` : null].filter(Boolean);
+  return h('div', null, crumbs('cars', ml(c.name)), h('div', { class: 'wrap detail' }, gallery(c.images, false, 'cars'),
+    h('div', { class: 'info' }, h('h1', null, ml(c.name)), badge(c.status), h('div', { class: 'bigprice' }, prices.length ? prices.map(p => h('div', null, p)) : t('price.contact')),
+      h('div', { class: 'specs' }, spec(t('f.brand'), c.brand), spec(t('f.model'), c.model), spec(t('f.year'), c.year), spec(t('f.seats'), c.seats), spec(t('f.transmission'), optLabel(c.transmission)), spec(t('f.fuel'), optLabel(c.fuel)), spec(t('f.country'), optLabel(c.country)), spec(t('f.city'), ml(c.city)), spec(t('f.pickup'), ml(c.pickup))),
+      rentalBox(c), listBlock(t('f.specs'), c.specs), textBlock(t('f.description'), c.description))));
+}
+
+async function pageRealEstate() {
+  setMeta(t('re.title'), t('re.sub'));
+  const holder = h('div', { class: 'wrap' }, state('loading'));
+  const root = h('div', null, pageHead('realestate', t('re.title'), t('re.sub')), h('section', { class: 'sec', style: 'padding-top:0' }, holder));
+  items('property').then(list => {
+    const f = { country: '', city: '', ptype: '', status: '', amin: '', amax: '', pmin: '', pmax: '' };
+    const out = h('div'), bar = h('div', { class: 'filters' });
+    const draw = () => {
+      const res = list.filter(p => (!f.country || p.country === f.country) && (!f.city || ml(p.city) === f.city) && (!f.ptype || p.ptype === f.ptype) && (!f.status || p.status === f.status)
+        && (f.amin === '' || (p.size != null && p.size >= +f.amin)) && (f.amax === '' || (p.size != null && p.size <= +f.amax)) && (f.pmin === '' || (p.price != null && p.price >= +f.pmin)) && (f.pmax === '' || (p.price != null && p.price <= +f.pmax)));
+      out.replaceChildren(h('p', { class: 'count' }, `${num(res.length)} ${t('common.results')}`), res.length ? grid(res.map(propCard)) : state('empty'));
+    };
+    const buildBar = () => bar.replaceChildren(
+      sel(t('f.country'), distinct(list, p => p.country).map(v => ({ v, l: optLabel(v) })), f.country, v => { f.country = v; draw(); }),
+      sel(t('f.city'), distinct(list.filter(p => !f.country || p.country === f.country), p => ml(p.city)).map(v => ({ v, l: v })), f.city, v => { f.city = v; draw(); }),
+      sel(t('f.type'), distinct(list, p => p.ptype).map(v => ({ v, l: optLabel(v) })), f.ptype, v => { f.ptype = v; draw(); }),
+      sel(t('f.status'), ['available', 'sold', 'rented', 'unavailable'].map(v => ({ v, l: optLabel(v) })), f.status, v => { f.status = v; draw(); }),
+      inp(t('re.areaFrom'), 'number', f.amin, v => { f.amin = v; draw(); }), inp(t('re.areaTo'), 'number', f.amax, v => { f.amax = v; draw(); }),
+      inp(t('re.priceFrom'), 'number', f.pmin, v => { f.pmin = v; draw(); }), inp(t('re.priceTo'), 'number', f.pmax, v => { f.pmax = v; draw(); }),
+      h('button', { class: 'btn btn-line', type: 'button', onclick: () => { Object.assign(f, { country: '', city: '', ptype: '', status: '', amin: '', amax: '', pmin: '', pmax: '' }); buildBar(); draw(); } }, t('common.reset')));
+    holder.replaceChildren(...(list.length ? [bar, out] : [state('empty')])); if (list.length) { buildBar(); draw(); }
+  }).catch(() => holder.replaceChildren(state('error')));
+  return root;
+}
+
+async function pageProperty(id) {
+  const p = await api('/api/public/items/' + id);
+  if (p.type !== 'property') throw new Error('404');
+  setMeta(ml(p.title), ml(p.description).slice(0, 160)); track('view', 'realestate', 'property', p.id);
+  return h('div', null, crumbs('realestate', ml(p.title)), h('div', { class: 'wrap detail' }, gallery(p.images, false, 'realestate'),
+    h('div', { class: 'info' }, h('h1', null, ml(p.title)), badge(p.status), h('div', { class: 'bigprice' }, p.price != null ? money(p.price, p.currency) : t('price.contact')),
+      h('div', { class: 'specs' }, spec(t('f.type'), optLabel(p.ptype)), spec(t('f.size'), p.size ? `${num(p.size)} ${t('f.sqm')}` : ''), spec(t('f.country'), optLabel(p.country)), spec(t('f.city'), ml(p.city)), spec(t('f.district'), ml(p.district)), spec(t('f.bedrooms'), p.bedrooms), spec(t('f.bathrooms'), p.bathrooms)),
+      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.property', { name: ml(p.title) }), { section: 'realestate', itemType: 'property', itemId: p.id })),
+      textBlock(t('f.description'), p.description), listBlock(t('f.details'), p.details))));
+}
+
+async function pageGrains() {
+  setMeta(t('gr.title'), t('gr.sub'));
+  const holder = h('div', { class: 'wrap' }, state('loading'));
+  const root = h('div', null, pageHead('grains', t('gr.title'), t('gr.sub')), h('section', { class: 'sec', style: 'padding-top:0' }, holder));
+  Promise.all([items('product'), items('category'), items('route')]).then(([prods, cats, routes]) => {
+    let cat = ''; const out = h('div'), chips = h('div', { class: 'chips', style: 'margin-bottom:20px' });
+    const draw = () => {
+      chips.replaceChildren(...(cats.length ? [{ id: '', name: { ar: t('common.all'), en: t('common.all'), fr: t('common.all') } }, ...cats].map(c => h('button', { type: 'button', class: 'chip' + (String(c.id) === String(cat) ? ' on' : ''), onclick: () => { cat = c.id; draw(); } }, ml(c.name))) : []));
+      const res = prods.filter(p => !cat || p.category_id === cat);
+      out.replaceChildren(res.length ? grid(res.map(prodCard)) : state('empty'));
+    };
+    const rts = routes.filter(r => r.section === 'grains');
+    holder.replaceChildren(h('h2', { style: 'margin-top:0' }, t('gr.products')), chips, out, rts.length ? h('div', { style: 'margin-top:40px' }, h('h2', null, t('gr.routes')), h('div', { class: 'grid' }, rts.map(r => routeCard(r, 'grains')))) : null);
+    draw();
+  }).catch(() => holder.replaceChildren(state('error')));
+  return root;
+}
+
+async function pageProduct(id) {
+  const [p, routes] = await Promise.all([api('/api/public/items/' + id), items('route')]);
+  if (p.type !== 'product') throw new Error('404');
+  setMeta(ml(p.name), ml(p.description).slice(0, 160)); track('view', 'grains', 'product', p.id);
+  const cats = await items('category').catch(() => []); const cat = cats.find(c => c.id === p.category_id);
+  const rts = routes.filter(r => r.section === 'grains' && r.product_id === p.id);
+  return h('div', null, crumbs('grains', ml(p.name)), h('div', { class: 'wrap detail' }, gallery(p.images, true, 'grains'),
+    h('div', { class: 'info' }, h('h1', null, ml(p.name)),
+      h('div', { class: 'specs' }, spec(t('f.category'), cat ? ml(cat.name) : ''), spec(t('f.origin'), ml(p.origin)), spec(t('f.packaging'), ml(p.packaging)), spec(t('f.quantity'), p.quantity)),
+      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.product', { name: ml(p.name) }), { section: 'grains', itemType: 'product', itemId: p.id })),
+      textBlock(t('f.description'), p.description), listBlock(t('f.specs'), p.specs),
+      rts.length ? h('div', null, h('h3', null, t('gr.routes')), h('div', { style: 'display:grid;gap:12px' }, rts.map(r => routeCard(r, 'grains')))) : null)));
+}
+
+async function pagePetroleum() {
+  setMeta(t('pe.title'), t('pe.sub'));
+  const holder = h('div', { class: 'wrap' }, state('loading'));
+  const root = h('div', null, pageHead('petroleum', t('pe.title'), t('pe.sub')), h('section', { class: 'sec', style: 'padding-top:0' }, holder));
+  Promise.all([items('petservice'), items('route')]).then(([svcs, routes]) => {
+    const rts = routes.filter(r => r.section === 'petroleum');
+    holder.replaceChildren(svcs.length ? h('div', null, h('h2', { style: 'margin-top:0' }, t('pe.services')), grid(svcs.map(svcCard))) : state('empty'),
+      rts.length ? h('div', { style: 'margin-top:40px' }, h('h2', null, t('pe.routes')), h('div', { class: 'grid' }, rts.map(r => routeCard(r, 'petroleum')))) : null);
+  }).catch(() => holder.replaceChildren(state('error')));
+  return root;
+}
+
+async function pageService(id) {
+  const [s, routes] = await Promise.all([api('/api/public/items/' + id), items('route')]);
+  if (s.type !== 'petservice') throw new Error('404');
+  setMeta(ml(s.name), ml(s.description).slice(0, 160)); track('view', 'petroleum', 'petservice', s.id);
+  const rts = routes.filter(r => r.section === 'petroleum' && r.service_id === s.id);
+  return h('div', null, crumbs('petroleum', ml(s.name)), h('div', { class: 'wrap detail' }, gallery(s.images, false, 'petroleum'),
+    h('div', { class: 'info' }, h('h1', null, ml(s.name)), h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.service', { name: ml(s.name) }), { section: 'petroleum', itemType: 'petservice', itemId: s.id })),
+      textBlock(t('f.description'), s.description), textBlock(t('f.marketing'), s.marketing), listBlock(t('f.derivatives'), s.derivatives), listBlock(t('f.coverage'), s.coverage), textBlock(t('f.logistics'), s.logistics),
+      rts.length ? h('div', null, h('h3', null, t('pe.routes')), h('div', { style: 'display:grid;gap:12px' }, rts.map(r => routeCard(r, 'petroleum')))) : null)));
+}
+
+function page404() { setMeta(t('common.notfound')); return h('div', { class: 'wrap state' }, h('h2', null, t('common.notfound')), link(L('/'), 'btn btn-gold', t('common.home'))); }
+
+/* ---------- layout, header, footer ---------- */
+let navEl, pageEl, footEl, hdrEl;
+function buildHeader() {
+  const logoImg = h('img', { src: S.logo || '/assets/img/logo.png', alt: ml(S.company_name), width: 67, height: 60 });
+  const logo = h('a', { class: 'logo', href: L('/'), 'data-link': '', 'aria-label': ml(S.company_name) }, logoImg);
+  let timer = null, long = false;
+  const start = e => { if (e.button > 0) return; long = false; clearTimeout(timer); timer = setTimeout(() => { long = true; openLogin(); }, 2000); };
+  const stop = () => clearTimeout(timer);
+  ['pointerdown'].forEach(ev => logo.addEventListener(ev, start)); ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => logo.addEventListener(ev, stop));
+  logo.addEventListener('click', e => { if (long) { e.preventDefault(); e.stopImmediatePropagation(); long = false; } }, true);
+  logo.addEventListener('contextmenu', e => e.preventDefault());
+  const order = (S.home_order && S.home_order.length ? S.home_order : ['cars', 'realestate', 'grains', 'petroleum']);
+  navEl = h('nav', { class: 'nav', id: 'nav', 'aria-label': 'main' }, order.map((s, i) => link(sectionPath(s), 'nav-' + s + (i === 0 ? ' first' : ''), t('nav.' + s))),
+    h('div', { class: 'lang', role: 'group', 'aria-label': 'language' }, LANGS.map(l => h('button', { type: 'button', lang: l, 'aria-current': l === lang ? 'true' : 'false', onclick: () => switchLang(l) }, l.toUpperCase()))));
+  const burger = h('button', { class: 'burger', type: 'button', 'aria-label': 'menu', 'aria-expanded': 'false', onclick: () => { const o = navEl.classList.toggle('open'); burger.setAttribute('aria-expanded', o); } }, '☰');
+  const tbtn = h('button', { class: 'tbtn', type: 'button', onclick: () => { const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; window.setTheme(next); tbtn.setAttribute('aria-label', t(next === 'light' ? 'theme.dark' : 'theme.light')); } });
+  tbtn.innerHTML = '<svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  tbtn.setAttribute('aria-label', t(document.documentElement.dataset.theme === 'light' ? 'theme.dark' : 'theme.light'));
+  hdrEl = h('header', { class: 'hdr' }, h('div', { class: 'wrap' }, logo, navEl, tbtn, burger));
+}
+function buildFooter() {
+  const socials = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['x', 'X'], ['youtube', 'YouTube'], ['tiktok', 'TikTok']].filter(([k]) => S['social_' + k]);
+  footEl = h('footer', { class: 'ftr' }, h('div', { class: 'wrap' }, h('div', { class: 'cols' },
+    h('div', null, h('img', { src: S.logo || '/assets/img/logo.png', alt: ml(S.company_name), height: 80, style: 'height:80px;width:auto;margin-bottom:12px' }), h('p', { style: 'color:var(--silver);margin:0 0 14px' }, ml(S.tagline)), waButton(t('msg.general', { company: ml(S.company_name) }))),
+    h('div', null, h('h4', null, t('footer.sections')), h('ul', null, ['cars', 'realestate', 'grains', 'petroleum'].map(s => h('li', null, link(sectionPath(s), '', t('nav.' + s)))))),
+    h('div', null, h('h4', null, t('footer.about')), h('ul', null, ml(S.hq) ? h('li', null, `${t('footer.hq')}: ${ml(S.hq)}`) : null, S.phone ? h('li', null, `${t('footer.phone')}: `, h('a', { href: 'tel:' + S.phone.replace(/[^\d+]/g, ''), dir: 'ltr' }, S.phone)) : null, S.email ? h('li', null, h('a', { href: 'mailto:' + S.email }, S.email)) : null,
+      socials.length ? h('li', { style: 'margin-top:10px' }, h('b', null, t('footer.follow'))) : null, socials.map(([k, n]) => h('li', null, h('a', { href: S['social_' + k], target: '_blank', rel: 'noopener noreferrer' }, n)))))),
+    h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${ml(S.company_name)}. ${t('footer.rights')}`)));
+}
+function openLogin() {
+  if ($('.modal')) return;
+  const T = LOGIN_TXT[lang]; const err = h('div', { class: 'err', role: 'alert' });
+  const u = h('input', { name: 'username', autocomplete: 'username', required: true, maxlength: 64, dir: 'ltr' }), p = h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true, maxlength: 256, dir: 'ltr' });
+  const close = () => { m.remove(); document.removeEventListener('keydown', esc); }; const esc = e => { if (e.key === 'Escape') close(); };
+  // second step (shown only when the account has two-factor authentication)
+  const c = h('input', { name: 'code', autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 24, dir: 'ltr' });
+  const codeRow = h('div', { hidden: true }, h('p', { class: 'note' }, T.hint), h('label', { class: 'f' }, T.code, c));
+  let step2 = false;
+  const form = h('form', { onsubmit: async e => {
+    e.preventDefault(); err.textContent = '';
+    try {
+      const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'sawa' }, body: JSON.stringify({ username: u.value, password: p.value, code: c.value }) });
+      if (r.ok) {
+        const d = await r.json().catch(() => ({}));
+        if (d.need2fa) { step2 = true; codeRow.hidden = false; u.readOnly = p.readOnly = true; c.focus(); return; }
+        location.href = '/admin'; return;
+      }
+      err.textContent = r.status === 429 ? T.locked : T.invalid; if (step2) { c.value = ''; c.focus(); }
+    } catch { err.textContent = T.fail; }
+  } }, h('h3', null, T.title), h('label', { class: 'f' }, T.user, u), h('label', { class: 'f' }, T.pass, p), codeRow, err,
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-gold', type: 'submit' }, T.go), h('button', { class: 'btn btn-line', type: 'button', onclick: close }, T.cancel)));
+  const m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', onclick: e => { if (e.target === m) close(); } }, form);
+  document.addEventListener('keydown', esc); document.body.append(m); u.focus();
+}
+function switchLang(l) {
+  document.cookie = `lang=${l}; path=/; max-age=31536000; SameSite=Lax`;
+  location.assign(location.pathname.replace(/^\/(ar|en|fr)(?=\/|$)/, '/' + l) + location.search);
+}
+
+/* ---------- router ---------- */
+const ROUTE_RE = /^\/(ar|en|fr)(?:\/(cars|real-estate|grains|petroleum)(?:\/(\d+))?)?\/?$/;
+async function route() {
+  const seq = ++navSeq; const m = location.pathname.match(ROUTE_RE);
+  const sec = m && m[2] ? SEC_BY_SLUG[m[2]] : 'home'; const id = m && m[3];
+  curSection = m ? sec : 'home';
+  navEl.classList.remove('open');
+  navEl.querySelectorAll('a').forEach(a => a.classList.toggle('on', sec !== 'home' && a.classList.contains('nav-' + sec)));
+  pageEl.replaceChildren(state('loading'));
+  let node;
+  try {
+    if (!m) node = page404();
+    else if (sec === 'home') { node = await pageHome(); track('view', 'home'); }
+    else if (id) node = await ({ cars: pageCar, realestate: pageProperty, grains: pageProduct, petroleum: pageService }[sec])(id);
+    else { node = await ({ cars: pageCars, realestate: pageRealEstate, grains: pageGrains, petroleum: pagePetroleum }[sec])(); track('view', sec); }
+  } catch (e) { node = String(e.message) === '404' ? page404() : state('error'); }
+  if (seq !== navSeq) return;
+  pageEl.replaceChildren(node); window.scrollTo(0, 0);
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[data-link]');
+  if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+  e.preventDefault(); history.pushState(null, '', a.getAttribute('href')); route();
+});
+window.addEventListener('popstate', route);
+
+(async function init() {
+  const m = location.pathname.match(/^\/(ar|en|fr)(?=\/|$)/);
+  lang = m ? m[1] : 'ar';
+  document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  document.cookie = `lang=${lang}; path=/; max-age=31536000; SameSite=Lax`;
+  const root = $('#root');
+  try { const b = await api('/api/public/bootstrap'); S = b.settings; OV = b.translations || {}; } catch { root.replaceChildren(state('error')); return; }
+  buildHeader(); buildFooter();
+  pageEl = h('main', { class: 'page', id: 'main' });
+  root.replaceChildren(h('a', { class: 'skip', href: '#main' }, '↓'), hdrEl, pageEl, footEl, waFloat());
+  route();
+})();
+})();

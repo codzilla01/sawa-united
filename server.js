@@ -1,0 +1,411 @@
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const zlib = require('zlib');
+const { loadEnv } = require('./lib/env');
+loadEnv();
+const { openDb, getSettings } = require('./lib/db');
+const { createAuth } = require('./lib/auth');
+const { ENTITIES, SETTINGS_FIELDS, clean } = require('./lib/schema');
+const importer = require('./lib/importer');
+
+const PORT = Number(process.env.PORT || 3000);
+const SITE_URL = (process.env.SITE_URL || '').replace(/\/$/, '');
+const ROOT = __dirname;
+const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(ROOT, 'uploads'));
+const SECURE = process.env.COOKIE_SECURE === 'true';
+const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
+const LANGS = ['ar', 'en', 'fr'];
+const SECTIONS = ['home', 'cars', 'realestate', 'grains', 'petroleum'];
+const ITEM_TYPES = { car: 'cars', property: 'realestate', product: 'grains', petservice: 'petroleum' };
+const PUBLIC_TYPES = ['car', 'property', 'category', 'product', 'route', 'petservice'];
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const db = openDb(process.env.DB_PATH || path.join(ROOT, 'data', 'sawa.db'));
+const auth = createAuth(db);
+
+/* ---------- helpers ---------- */
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
+const SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+};
+const clientIp = req => (TRUST_PROXY && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress) || '';
+const parseCookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(c => c.trim().split(/=(.*)/s).slice(0, 2)).filter(x => x[0]));
+
+function send(req, res, status, body, headers = {}) {
+  const h = { ...SEC_HEADERS, ...headers };
+  let buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+  const type = String(h['Content-Type'] || '');
+  if (buf.length > 1024 && /text|json|javascript|xml|svg/.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    buf = zlib.gzipSync(buf); h['Content-Encoding'] = 'gzip'; h['Vary'] = 'Accept-Encoding';
+  }
+  h['Content-Length'] = buf.length;
+  res.writeHead(status, h); res.end(req.method === 'HEAD' ? undefined : buf);
+}
+const json = (req, res, status, obj, headers) => send(req, res, status, JSON.stringify(obj), { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store', ...headers });
+const fail = (req, res, status, error, extra) => json(req, res, status, { error, ...extra });
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on('data', c => { size += c.length; if (size > limit) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+async function readJson(req, limit = 1024 * 1024) {
+  const b = await readBody(req, limit);
+  try { const v = JSON.parse(b.toString('utf8') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { throw Object.assign(new Error('bad json'), { status: 400 }); }
+}
+
+function serveFile(req, res, file, cache) {
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) return send(req, res, 404, 'Not found', { 'Content-Type': MIME['.txt'] });
+    const etag = `"${st.size}-${Math.floor(st.mtimeMs)}"`;
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, ...SEC_HEADERS }); return res.end(); }
+    fs.readFile(file, (e, data) => e ? send(req, res, 500, 'Error') : send(req, res, 200, data, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': cache, ETag: etag }));
+  });
+}
+function safeJoin(base, rel) {
+  const p = path.normalize(path.join(base, decodeURIComponent(rel)));
+  return p.startsWith(base + path.sep) ? p : null;
+}
+
+/* ---------- items ---------- */
+const rowToItem = r => ({ id: r.id, type: r.type, sort: r.sort, created_at: r.created_at, ...JSON.parse(r.data) });
+const qItems = db.prepare('SELECT * FROM items WHERE type=? ORDER BY sort ASC, id DESC');
+const qItem = db.prepare('SELECT * FROM items WHERE id=?');
+const listItems = (type, publicOnly) => qItems.all(type).map(rowToItem).filter(i => !publicOnly || i.published !== false);
+
+/* ---------- analytics ---------- */
+const trackHits = new Map();
+function trackAllowed(ip) {
+  const now = Date.now(); const e = trackHits.get(ip);
+  if (!e || e.reset < now) { trackHits.set(ip, { n: 1, reset: now + 60000 }); if (trackHits.size > 5000) trackHits.clear(); return true; }
+  return ++e.n <= 120;
+}
+function weekKey(d) { const y0 = Date.UTC(d.getUTCFullYear(), 0, 1); const yday = Math.floor((d - y0) / 864e5); const wd = (d.getUTCDay() + 6) % 7; return `${d.getUTCFullYear()}-W${String(Math.floor((yday + 7 - wd) / 7)).padStart(2, '0')}`; }
+function keyFor(d, g) { const iso = d.toISOString().slice(0, 10); return g === 'day' ? iso : g === 'month' ? iso.slice(0, 7) : g === 'year' ? iso.slice(0, 4) : weekKey(d); }
+const SQL_GROUP = { day: "strftime('%Y-%m-%d',ts)", week: "strftime('%Y-W%W',ts)", month: "strftime('%Y-%m',ts)", year: "strftime('%Y',ts)" };
+
+function stats(q) {
+  const dre = /^\d{4}-\d{2}-\d{2}$/;
+  const today = new Date().toISOString().slice(0, 10);
+  let to = dre.test(q.to) ? q.to : today;
+  let from = dre.test(q.from) ? q.from : new Date(Date.now() - 29 * 864e5).toISOString().slice(0, 10);
+  if (from > to) [from, to] = [to, from];
+  if ((new Date(to) - new Date(from)) / 864e5 > 3660) from = new Date(new Date(to) - 3660 * 864e5).toISOString().slice(0, 10);
+  const group = SQL_GROUP[q.group] ? q.group : 'day';
+  const rows = db.prepare(`SELECT ${SQL_GROUP[group]} g, type, section, COUNT(*) c FROM events WHERE ts>=? AND ts<date(?,'+1 day') GROUP BY g,type,section`).all(from, to);
+  const keys = []; const seen = new Set();
+  for (let d = new Date(from + 'T00:00:00Z'); d <= new Date(to + 'T00:00:00Z'); d = new Date(d.getTime() + 864e5)) { const k = keyFor(d, group); if (!seen.has(k)) { seen.add(k); keys.push(k); } }
+  const idx = Object.fromEntries(keys.map((k, i) => [k, i]));
+  const zeros = () => keys.map(() => 0);
+  const series = { keys, views: zeros(), wa: zeros(), bySection: {}, waBySection: {} };
+  for (const s of SECTIONS) { series.bySection[s] = zeros(); series.waBySection[s] = zeros(); }
+  for (const r of rows) {
+    const i = idx[r.g]; if (i == null) continue;
+    if (r.type === 'view') { series.views[i] += r.c; if (series.bySection[r.section]) series.bySection[r.section][i] += r.c; }
+    else if (r.type === 'wa') { series.wa[i] += r.c; if (series.waBySection[r.section]) series.waBySection[r.section][i] += r.c; }
+  }
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  const totals = { views: sum(series.views), wa: sum(series.wa), detail: 0 };
+  for (const s of SECTIONS) totals[s] = sum(series.bySection[s]);
+  totals.detail = db.prepare("SELECT COUNT(*) c FROM events WHERE type='view' AND item_id IS NOT NULL AND ts>=? AND ts<date(?,'+1 day')").get(from, to).c;
+  const top = {};
+  for (const t of Object.keys(ITEM_TYPES)) {
+    const r = db.prepare("SELECT item_id id, SUM(type='view') views, SUM(type='wa') wa FROM events WHERE item_type=? AND item_id IS NOT NULL AND ts>=? AND ts<date(?,'+1 day') GROUP BY item_id ORDER BY views DESC, wa DESC LIMIT 10").all(t, from, to);
+    top[t] = r.map(x => { const it = qItem.get(x.id); const d = it ? JSON.parse(it.data) : null; const nm = d ? (d.name || d.title) : null; return { id: x.id, name: nm ? (nm.ar || nm.en || nm.fr) : `#${x.id} (محذوف)`, views: x.views, wa: x.wa }; });
+  }
+  const engagement = SECTIONS.map(s => ({ section: s, views: totals[s], wa: sum(series.waBySection[s]), total: totals[s] + sum(series.waBySection[s]) })).sort((a, b) => b.total - a.total);
+  return { from, to, group, totals, series, top, engagement };
+}
+
+/* ---------- uploads ---------- */
+function sniff(b) {
+  if (b.length > 12 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+  if (b.length > 8 && b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (b.length > 12 && b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP') return 'webp';
+  if (b.length > 6 && /^GIF8[79]a$/.test(b.slice(0, 6).toString())) return 'gif';
+  return null;
+}
+
+/* ---------- SEO shell ---------- */
+const SHELL = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+const SEC_TITLES = {
+  cars: { ar: 'تأجير السيارات', en: 'Car Rental', fr: 'Location de voitures' },
+  realestate: { ar: 'العقارات', en: 'Real Estate', fr: 'Immobilier' },
+  grains: { ar: 'الحبوب والبقوليات', en: 'Grains & Pulses', fr: 'Céréales et légumineuses' },
+  petroleum: { ar: 'نقل البترول ومشتقاته', en: 'Petroleum Transportation', fr: 'Transport de pétrole' }
+};
+const ROUTE_RE = /^\/(ar|en|fr)(?:\/(cars|real-estate|grains|petroleum)(?:\/(\d+))?)?\/?$/;
+const SLUG = { cars: ['cars', 'car'], 'real-estate': ['realestate', 'property'], grains: ['grains', 'product'], petroleum: ['petroleum', 'petservice'] };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ml = (o, l) => (o && (o[l] || o.ar || o.en || o.fr)) || '';
+
+function renderShell(req, m) {
+  const [, lang, slug, id] = m;
+  const s = getSettings(db);
+  const company = ml(s.company_name, lang);
+  let title = company, desc = ml(s.seo_description, lang), image = s.hero_image || s.logo || '';
+  if (slug) {
+    const [sec, itype] = SLUG[slug];
+    title = `${ml(SEC_TITLES[sec], lang)} | ${company}`;
+    if (id) {
+      const it = qItem.get(Number(id));
+      if (it && it.type === itype) { const d = JSON.parse(it.data); title = `${ml(d.name || d.title, lang)} | ${company}`; desc = ml(d.description, lang).slice(0, 160) || desc; image = (d.images && d.images[0]) || image; }
+    }
+  }
+  const base = SITE_URL || `http://${req.headers.host}`;
+  const tail = (slug ? '/' + slug : '') + (slug && id ? '/' + id : '');
+  const alts = LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${esc(base + '/' + l + tail)}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${esc(base + '/ar' + tail)}">`;
+  const head = `<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${esc(base + '/' + lang + tail)}">${alts}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website">${image ? `<meta property="og:image" content="${esc(base + image)}">` : ''}`;
+  return SHELL.replace('<!--HEAD-->', head).replace('<html lang="ar" dir="rtl">', `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`);
+}
+
+/* ---------- routing ---------- */
+const routes = [];
+const route = (method, re, handler, opts = {}) => routes.push({ method, re, handler, ...opts });
+
+// public API
+route('GET', /^\/api\/public\/bootstrap$/, (req, res) => {
+  const tr = {}; for (const r of db.prepare('SELECT lang,key,value FROM translations').all()) (tr[r.lang] ||= {})[r.key] = r.value;
+  json(req, res, 200, { settings: getSettings(db), translations: tr });
+});
+route('GET', /^\/api\/public\/items$/, (req, res, { query }) => {
+  if (!PUBLIC_TYPES.includes(query.get('type'))) return fail(req, res, 400, 'bad type');
+  json(req, res, 200, listItems(query.get('type'), true));
+});
+route('GET', /^\/api\/public\/items\/(\d+)$/, (req, res, { params }) => {
+  const r = qItem.get(Number(params[0]));
+  if (!r || !PUBLIC_TYPES.includes(r.type)) return fail(req, res, 404, 'not found');
+  const it = rowToItem(r); if (it.published === false) return fail(req, res, 404, 'not found');
+  json(req, res, 200, it);
+});
+route('GET', /^\/api\/public\/cars\/(\d+)\/availability$/, (req, res, { params, query }) => {
+  const r = qItem.get(Number(params[0]));
+  if (!r || r.type !== 'car') return fail(req, res, 404, 'not found');
+  const car = rowToItem(r);
+  const from = String(query.get('from') || '').slice(0, 10), to = String(query.get('to') || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return fail(req, res, 400, 'bad dates');
+  if (car.published === false || car.status !== 'available') return json(req, res, 200, { available: false, reason: 'status' });
+  const clash = listItems('blocked').some(b => b.car_id === car.id && b.start && b.end && b.start <= to && b.end >= from);
+  json(req, res, 200, { available: !clash, reason: clash ? 'booked' : null });
+});
+route('POST', /^\/api\/track$/, async (req, res) => {
+  if (!trackAllowed(clientIp(req))) return fail(req, res, 429, 'rate');
+  const b = await readJson(req, 4096);
+  const type = b.type === 'wa' ? 'wa' : b.type === 'view' ? 'view' : null;
+  if (!type || !SECTIONS.includes(b.section)) return fail(req, res, 400, 'bad event');
+  let itemType = null, itemId = null;
+  if (b.item_type) {
+    if (ITEM_TYPES[b.item_type] !== b.section || !Number.isInteger(b.item_id)) return fail(req, res, 400, 'bad event');
+    itemType = b.item_type; itemId = b.item_id;
+  }
+  db.prepare('INSERT INTO events(type,section,item_type,item_id,lang) VALUES(?,?,?,?,?)').run(type, b.section, itemType, itemId, LANGS.includes(b.lang) ? b.lang : null);
+  json(req, res, 204 === 0 ? 204 : 200, { ok: true });
+});
+
+// auth
+route('POST', /^\/api\/auth\/login$/, async (req, res) => {
+  const b = await readJson(req, 4096);
+  const r = auth.login(clientIp(req), b.username, b.password, b.code);
+  if (r.error === 'locked') return fail(req, res, 429, 'locked');
+  if (r.error) return fail(req, res, 401, 'invalid');
+  if (r.need2fa) return json(req, res, 200, { need2fa: true });
+  json(req, res, 200, { ok: true }, { 'Set-Cookie': `sid=${r.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${r.maxAge}${SECURE ? '; Secure' : ''}` });
+});
+route('POST', /^\/api\/auth\/logout$/, (req, res, ctx) => {
+  auth.logout(ctx.token);
+  json(req, res, 200, { ok: true }, { 'Set-Cookie': `sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${SECURE ? '; Secure' : ''}` });
+}, { admin: true });
+
+// admin API
+route('GET', /^\/api\/admin\/me$/, (req, res, ctx) => json(req, res, 200, { username: ctx.user.username, role: ctx.user.role, csrf: ctx.user.csrf }), { admin: true });
+route('GET', /^\/api\/admin\/schema$/, (req, res) => json(req, res, 200, { entities: ENTITIES, settings: SETTINGS_FIELDS }), { admin: true });
+route('GET', /^\/api\/admin\/items$/, (req, res, { query }) => {
+  const t = query.get('type'); if (!ENTITIES[t]) return fail(req, res, 400, 'bad type');
+  json(req, res, 200, listItems(t, false));
+}, { admin: true });
+route('POST', /^\/api\/admin\/items$/, async (req, res) => {
+  const b = await readJson(req); const e = ENTITIES[b.type]; if (!e) return fail(req, res, 400, 'bad type');
+  const { data, errors } = clean(e.fields, b.data); if (errors.length) return fail(req, res, 422, 'validation', { details: errors });
+  const sort = Number.isInteger(data.sort) ? data.sort : 0;
+  const r = db.prepare('INSERT INTO items(type,data,sort) VALUES(?,?,?)').run(b.type, JSON.stringify(data), sort);
+  json(req, res, 201, { id: Number(r.lastInsertRowid) });
+}, { admin: true });
+route('PUT', /^\/api\/admin\/items\/(\d+)$/, async (req, res, { params }) => {
+  const row = qItem.get(Number(params[0])); if (!row) return fail(req, res, 404, 'not found');
+  const b = await readJson(req); const e = ENTITIES[row.type];
+  const { data, errors } = clean(e.fields, b.data); if (errors.length) return fail(req, res, 422, 'validation', { details: errors });
+  db.prepare("UPDATE items SET data=?,sort=?,updated_at=datetime('now') WHERE id=?").run(JSON.stringify(data), Number.isInteger(data.sort) ? data.sort : 0, row.id);
+  json(req, res, 200, { ok: true });
+}, { admin: true });
+route('DELETE', /^\/api\/admin\/items\/(\d+)$/, (req, res, { params }) => {
+  const id = Number(params[0]); const row = qItem.get(id); if (!row) return fail(req, res, 404, 'not found');
+  db.prepare('DELETE FROM items WHERE id=?').run(id);
+  if (row.type === 'car') for (const b of listItems('blocked')) if (b.car_id === id) db.prepare('DELETE FROM items WHERE id=?').run(b.id);
+  json(req, res, 200, { ok: true });
+}, { admin: true });
+route('GET', /^\/api\/admin\/settings$/, (req, res) => json(req, res, 200, getSettings(db)), { admin: true });
+route('PUT', /^\/api\/admin\/settings$/, async (req, res) => {
+  const b = await readJson(req); const { data, errors } = clean(SETTINGS_FIELDS, b);
+  if (errors.length) return fail(req, res, 422, 'validation', { details: errors });
+  const up = db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
+  for (const [k, v] of Object.entries(data)) up.run(k, JSON.stringify(v));
+  json(req, res, 200, { ok: true });
+}, { admin: true });
+route('GET', /^\/api\/admin\/translations$/, (req, res) => {
+  const tr = {}; for (const r of db.prepare('SELECT lang,key,value FROM translations').all()) (tr[r.lang] ||= {})[r.key] = r.value;
+  json(req, res, 200, tr);
+}, { admin: true });
+route('PUT', /^\/api\/admin\/translations$/, async (req, res) => {
+  const b = await readJson(req, 2 * 1024 * 1024);
+  const up = db.prepare('INSERT INTO translations(lang,key,value) VALUES(?,?,?) ON CONFLICT(lang,key) DO UPDATE SET value=excluded.value');
+  const del = db.prepare('DELETE FROM translations WHERE lang=? AND key=?');
+  db.exec('BEGIN');
+  try {
+    for (const l of LANGS) for (const [k, v] of Object.entries(b[l] || {})) {
+      if (!/^[\w.]{1,80}$/.test(k)) continue;
+      const s = String(v == null ? '' : v).slice(0, 1000).trim();
+      if (s) up.run(l, k, s); else del.run(l, k);
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  json(req, res, 200, { ok: true });
+}, { admin: true });
+route('GET', /^\/api\/admin\/stats$/, (req, res, { query }) => json(req, res, 200, stats(Object.fromEntries(query))), { admin: true });
+route('POST', /^\/api\/admin\/upload$/, async (req, res) => {
+  const buf = await readBody(req, 10 * 1024 * 1024);
+  const ext = sniff(buf); if (!ext) return fail(req, res, 415, 'unsupported');
+  const name = crypto.randomBytes(12).toString('hex') + '.' + ext;
+  fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
+  json(req, res, 201, { url: '/uploads/' + name });
+}, { admin: true });
+// bulk import (Excel / CSV)
+route('GET', /^\/api\/admin\/import\/columns$/, (req, res, { query }) => {
+  const t = query.get('type'); if (!importer.TYPES.includes(t)) return fail(req, res, 400, 'bad type');
+  json(req, res, 200, importer.columns(t).map(c => ({ col: c.col, label: c.label, required: c.required || false, note: c.note })));
+}, { admin: true });
+route('GET', /^\/api\/admin\/import\/template$/, (req, res, { query }) => {
+  const t = query.get('type'); if (!importer.TYPES.includes(t)) return fail(req, res, 400, 'bad type');
+  send(req, res, 200, importer.template(t), { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="sawa-${t}-template.xlsx"`, 'Cache-Control': 'no-store' });
+}, { admin: true });
+route('POST', /^\/api\/admin\/import\/parse$/, async (req, res, { query }) => {
+  const t = query.get('type'); if (!importer.TYPES.includes(t)) return fail(req, res, 400, 'bad type');
+  const buf = await readBody(req, 10 * 1024 * 1024);
+  try { json(req, res, 200, importer.parseFile(buf, t)); }
+  catch (e) { fail(req, res, e.status || 422, e.status === 413 ? `الحد الأقصى ${importer.MAX_ROWS} صف في الملف الواحد` : 'تعذر قراءة الملف. استخدم قالب Excel (.xlsx) أو CSV بترميز UTF-8.'); }
+}, { admin: true });
+route('POST', /^\/api\/admin\/import\/commit$/, async (req, res) => {
+  const b = await readJson(req, 12 * 1024 * 1024);
+  if (!importer.TYPES.includes(b.type) || !Array.isArray(b.rows) || b.rows.length > importer.MAX_ROWS) return fail(req, res, 400, 'bad request');
+  const imageMap = {}; for (const [k, v] of Object.entries(b.imageMap && typeof b.imageMap === 'object' ? b.imageMap : {})) if (typeof v === 'string') imageMap[String(k).toLowerCase()] = v;
+  const dry = b.dryRun !== false;
+  const cats = new Map(); for (const c of listItems('category')) for (const l of ['ar', 'en', 'fr']) if (c.name && c.name[l]) cats.set(c.name[l].toLowerCase(), c.id);
+  const ins = db.prepare('INSERT INTO items(type,data,sort) VALUES(?,?,?)');
+  const ctx = { imageMap, cats, createCat: dry ? null : name => { const nm = { ar: name, en: name, fr: name }; return Number(ins.run('category', JSON.stringify({ name: nm, images: [], published: true, sort: 0 }), 0).lastInsertRowid); } };
+  const results = []; let created = 0;
+  if (!dry) db.exec('BEGIN');
+  try {
+    for (const r of b.rows) {
+      const { data, errors, warnings } = importer.convert(b.type, r && typeof r.cells === 'object' && r.cells ? r.cells : {}, ctx);
+      const ok = !errors.length;
+      if (ok && !dry) { ins.run(b.type, JSON.stringify(data), Number.isInteger(data.sort) ? data.sort : 0); created++; }
+      results.push({ row: r.row, ok, errors, warnings });
+    }
+    if (!dry) db.exec('COMMIT');
+  } catch (e) { if (!dry) db.exec('ROLLBACK'); throw e; }
+  json(req, res, 200, { dryRun: dry, created, valid: results.filter(x => x.ok).length, invalid: results.filter(x => !x.ok).length, results });
+}, { admin: true });
+route('POST', /^\/api\/admin\/password$/, async (req, res, ctx) => {
+  const b = await readJson(req, 4096);
+  if (typeof b.next !== 'string' || b.next.length < 12) return fail(req, res, 422, 'weak');
+  const err = auth.changePassword(ctx.user.userId, ctx.token, b.current, b.next);
+  if (err) return fail(req, res, 403, err);
+  json(req, res, 200, { ok: true });
+}, { admin: true });
+
+// two-factor authentication (TOTP)
+route('GET', /^\/api\/admin\/2fa$/, (req, res, ctx) => json(req, res, 200, auth.twofa.status(ctx.user.userId)), { admin: true });
+route('POST', /^\/api\/admin\/2fa\/setup$/, async (req, res, ctx) => {
+  const b = await readJson(req, 2048); const r = auth.twofa.setup(ctx.user.userId, b.password);
+  if (r.error) return fail(req, res, 403, r.error);
+  json(req, res, 200, r);
+}, { admin: true });
+route('POST', /^\/api\/admin\/2fa\/enable$/, async (req, res, ctx) => {
+  const b = await readJson(req, 2048); const r = auth.twofa.enable(ctx.user.userId, b.code);
+  if (r.error) return fail(req, res, 422, r.error);
+  json(req, res, 200, r);
+}, { admin: true });
+route('POST', /^\/api\/admin\/2fa\/disable$/, async (req, res, ctx) => {
+  const b = await readJson(req, 2048); const r = auth.twofa.disable(ctx.user.userId, b.password, b.code);
+  if (r.error) return fail(req, res, 403, r.error);
+  json(req, res, 200, { ok: true });
+}, { admin: true });
+
+function sitemap(req) {
+  const base = SITE_URL || `http://${req.headers.host}`;
+  const urls = [];
+  const add = p => LANGS.forEach(l => urls.push(`${base}/${l}${p}`));
+  add(''); ['cars', 'real-estate', 'grains', 'petroleum'].forEach(s => add('/' + s));
+  const map = { car: 'cars', property: 'real-estate', product: 'grains', petservice: 'petroleum' };
+  for (const [t, s] of Object.entries(map)) for (const i of listItems(t, true)) add(`/${s}/${i.id}`);
+  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
+}
+
+/* ---------- server ---------- */
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://x'); const pathname = url.pathname;
+    const cookies = parseCookies(req); const token = cookies.sid;
+    const method = req.method === 'HEAD' ? 'GET' : req.method;
+
+    if (pathname.startsWith('/api/')) {
+      for (const r of routes) {
+        const m = r.method === method && pathname.match(r.re); if (!m) continue;
+        const ctx = { params: m.slice(1), query: url.searchParams, token };
+        if (r.admin) {
+          const user = auth.session(token);
+          if (!user) return fail(req, res, 401, 'unauthorized');
+          if (method !== 'GET' && req.headers['x-csrf-token'] !== user.csrf) return fail(req, res, 403, 'csrf');
+          ctx.user = user;
+        } else if (method === 'POST' && pathname === '/api/auth/login' && req.headers['x-requested-with'] !== 'sawa') return fail(req, res, 403, 'csrf');
+        return await r.handler(req, res, ctx);
+      }
+      return fail(req, res, 404, 'not found');
+    }
+    if (method !== 'GET') return send(req, res, 405, 'Method not allowed', { 'Content-Type': MIME['.txt'] });
+
+    if (pathname === '/admin' || pathname.startsWith('/admin-assets/')) {
+      if (!auth.session(token)) return send(req, res, 404, 'Not found', { 'Content-Type': MIME['.txt'] });
+      const file = pathname === '/admin' ? path.join(ROOT, 'admin', 'admin.html') : safeJoin(path.join(ROOT, 'admin'), pathname.slice('/admin-assets/'.length));
+      return file ? serveFile(req, res, file, 'no-store') : send(req, res, 404, 'Not found');
+    }
+    if (pathname.startsWith('/assets/')) { const f = safeJoin(path.join(ROOT, 'public', 'assets'), pathname.slice(8)); return f ? serveFile(req, res, f, /\.(js|css)$/.test(f) ? 'no-cache' : 'public, max-age=3600') : send(req, res, 404, 'Not found'); }
+    if (pathname.startsWith('/uploads/')) { const f = safeJoin(UPLOAD_DIR, pathname.slice(9)); return f ? serveFile(req, res, f, 'public, max-age=604800, immutable') : send(req, res, 404, 'Not found'); }
+    if (pathname === '/robots.txt') return send(req, res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${SITE_URL || 'http://' + req.headers.host}/sitemap.xml\n`, { 'Content-Type': MIME['.txt'] });
+    if (pathname === '/sitemap.xml') return send(req, res, 200, sitemap(req), { 'Content-Type': MIME['.xml'] });
+    if (pathname === '/favicon.ico') return serveFile(req, res, path.join(ROOT, 'public', 'assets', 'img', 'favicon.svg'), 'public, max-age=3600');
+    if (pathname === '/') {
+      const al = String(req.headers['accept-language'] || '').toLowerCase();
+      const lang = LANGS.includes(cookies.lang) ? cookies.lang : (al.startsWith('fr') ? 'fr' : al.startsWith('en') ? 'en' : 'ar');
+      return send(req, res, 302, '', { Location: '/' + lang + '/', 'Cache-Control': 'no-store' });
+    }
+    const m = pathname.match(ROUTE_RE);
+    const status = m ? 200 : 404;
+    const mm = m || [null, 'ar'];
+    return send(req, res, status, renderShell(req, mm), { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
+  } catch (e) {
+    if (!res.headersSent) fail(req, res, e.status || 500, e.status ? e.message : 'server error');
+    if (!e.status) console.error(e);
+  }
+});
+
+// Always listen (hosting wrappers load this file via require, so a require.main guard would never start it); tests set SAWA_NO_LISTEN.
+if (!process.env.SAWA_NO_LISTEN) server.listen(PORT, () => console.log(`SAWA UNITED running on http://localhost:${PORT}`));
+module.exports = { server, db };

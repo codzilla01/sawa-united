@@ -1,0 +1,9 @@
+data/
+uploads/
+.env
+node_modules/
+
+*.zip
+bms/
+upload-to-github/
+sawa-united-deploy/

@@ -1,0 +1,340 @@
+﻿(() => {
+'use strict';
+const LANGS = [['ar', 'العربية'], ['en', 'English'], ['fr', 'Français']];
+const SEC_NAMES = { home: 'الرئيسية', cars: 'السيارات', realestate: 'العقارات', grains: 'الحبوب والبقوليات', petroleum: 'البترول' };
+const COLORS = { views: '#d4af5a', wa: '#25d366', home: '#c8ccd2', cars: '#d4af5a', realestate: '#6aa9ff', grains: '#7ed67e', petroleum: '#ff9b5e' };
+let csrf = '', schema = null, me = null, view = 'dashboard';
+const $ = (s, r = document) => r.querySelector(s);
+function add(e, kids) { for (const k of kids.flat(Infinity)) { if (k == null || k === false) continue; e.append(k.nodeType ? k : document.createTextNode(String(k))); } }
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) { if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v); }
+  add(e, kids); return e;
+}
+const svg = (tag, attrs, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); add(e, kids); return e; };
+function toast(msg, bad) { const e = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status' }, msg); document.body.append(e); setTimeout(() => e.remove(), 3500); }
+async function api(url, method = 'GET', body) {
+  const opt = { method, headers: { 'X-CSRF-Token': csrf } };
+  if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const r = await fetch(url, opt);
+  if (r.status === 401) { location.href = '/'; throw new Error('unauthorized'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error || r.status), { details: data.details });
+  return data;
+}
+async function upload(file) {
+  const r = await fetch('/api/admin/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 413 ? 'الملف أكبر من 10MB' : r.status === 415 ? 'نوع الصورة غير مدعوم (JPG/PNG/WEBP/GIF)' : 'فشل الرفع');
+  return d.url;
+}
+const mlv = o => (o && (o.ar || o.en || o.fr)) || '';
+const refCache = {};
+async function refItems(type) { return refCache[type] ||= await api('/api/admin/items?type=' + type); }
+
+/* ---------- field editors: each returns {el, get()} ---------- */
+function editor(fd, value) {
+  const wrap = (...kids) => h('div', { class: 'fld' }, h('b', null, fd.label + (fd.required ? ' *' : '')), ...kids);
+  switch (fd.type) {
+    case 'text': case 'url': case 'number': case 'date': {
+      const i = h('input', { type: fd.type === 'number' ? 'number' : fd.type === 'date' ? 'date' : 'text', step: fd.integer ? '1' : 'any', value: value ?? '', maxlength: fd.max || null, dir: fd.type === 'url' ? 'ltr' : null });
+      return { el: wrap(i), get: () => i.value };
+    }
+    case 'ml': case 'mltext': {
+      const ins = {};
+      const g = h('div', { class: 'mlg' }, LANGS.map(([l, n]) => { ins[l] = fd.type === 'ml' ? h('input', { value: value?.[l] ?? '', maxlength: fd.max || 300, dir: l === 'ar' ? 'rtl' : 'ltr' }) : h('textarea', { dir: l === 'ar' ? 'rtl' : 'ltr' }, value?.[l] ?? ''); if (fd.type === 'mltext') ins[l].value = value?.[l] ?? ''; return h('label', null, n, ins[l]); }));
+      return { el: wrap(g), get: () => Object.fromEntries(LANGS.map(([l]) => [l, ins[l].value])) };
+    }
+    case 'select': {
+      const s = h('select', null, h('option', { value: '' }, '— اختر —'), fd.options.map(o => h('option', { value: o.v }, o.l)));
+      s.value = value ?? fd.default ?? ''; return { el: wrap(s), get: () => s.value };
+    }
+    case 'bool': {
+      const c = h('input', { type: 'checkbox' }); c.checked = value ?? fd.default ?? false;
+      return { el: h('label', { class: 'f', style: 'flex-direction:row;align-items:center;gap:8px' }, c, fd.label), get: () => c.checked };
+    }
+    case 'ref': {
+      const s = h('select', null, h('option', { value: '' }, '— بدون —')); s.value = '';
+      refItems(fd.ref).then(list => { list.forEach(it => s.append(h('option', { value: it.id }, `#${it.id} ${mlv(it.name || it.title)}`))); s.value = value ?? ''; });
+      return { el: wrap(s), get: () => s.value };
+    }
+    case 'image': case 'images': {
+      const multi = fd.type === 'images'; let list = multi ? [...(value || [])] : (value ? [value] : []);
+      const box = h('div', { class: 'imgs' }), file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp,image/gif', multiple: multi });
+      const draw = () => box.replaceChildren(...list.map((u, i) => h('div', { class: 'im' }, h('img', { src: u, alt: '' }),
+        h('div', null, multi && i > 0 ? h('button', { type: 'button', class: 'btn sm', title: 'تقديم', onclick: () => { [list[i - 1], list[i]] = [list[i], list[i - 1]]; draw(); } }, '↑') : null, h('button', { type: 'button', class: 'btn sm del', onclick: () => { list.splice(i, 1); draw(); } }, '✕')))));
+      file.addEventListener('change', async () => {
+        for (const f of file.files) {
+          try { const u = await upload(f); if (multi) { if (list.length < (fd.max || 30)) list.push(u); } else list = [u]; draw(); } catch (e) { toast(e.message, true); }
+        } file.value = '';
+      });
+      draw(); return { el: wrap(box, file), get: () => multi ? list : (list[0] || '') };
+    }
+    case 'order': {
+      let arr = (value && value.length ? value : fd.options.map(o => o.v)); const box = h('div', { class: 'ord' });
+      const lab = v => fd.options.find(o => o.v === v)?.l || v;
+      const draw = () => box.replaceChildren(...arr.map((v, i) => h('div', null, h('span', null, `${i + 1}. ${lab(v)}`), h('button', { type: 'button', class: 'btn sm', disabled: i === 0, onclick: () => { [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; draw(); } }, '↑'), h('button', { type: 'button', class: 'btn sm', disabled: i === arr.length - 1, onclick: () => { [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; draw(); } }, '↓'))));
+      draw(); return { el: wrap(box), get: () => arr };
+    }
+  }
+  return { el: h('div'), get: () => null };
+}
+function buildForm(fields, values) {
+  const eds = fields.map(fd => ({ fd, ed: editor(fd, values?.[fd.key]) }));
+  const errBox = h('div', { class: 'errs', hidden: true });
+  const el = h('div', { class: 'form' }, errBox);
+  let lastGroup = null;
+  for (const { fd, ed } of eds) { if (fd.group && fd.group !== lastGroup) { lastGroup = fd.group; el.append(h('h3', { class: 'group' }, fd.group)); } el.append(ed.el); }
+  return { el, errBox, get: () => Object.fromEntries(eds.map(({ fd, ed }) => [fd.key, ed.get()])) };
+}
+function showErr(box, e) {
+  box.hidden = false; box.replaceChildren(...(e.details && e.details.length ? e.details.map(d => h('div', null, d)) : [h('div', null, 'تعذر الحفظ: ' + e.message)]));
+  box.scrollIntoView({ block: 'center' });
+}
+
+/* ---------- entity CRUD views ---------- */
+function cell(fd, it) {
+  const v = it[fd.key];
+  if (fd.type === 'ml') return mlv(v);
+  if (fd.type === 'select') return fd.options.find(o => o.v === v)?.l || v || '';
+  if (fd.type === 'ref') return v ? '#' + v : '';
+  if (fd.type === 'number') return v ?? '';
+  return v == null ? '' : String(v);
+}
+async function entityView(type, main) {
+  const ent = schema.entities[type];
+  const top = h('div', { class: 'bar' }, h('h1', { style: 'margin:0' }, ent.plural), h('span', { class: 'sp' }), h('button', { class: 'btn gold', onclick: () => form(null) }, `+ إضافة ${ent.label}`));
+  const body = h('div');
+  main.replaceChildren(top, body);
+  async function load() {
+    body.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…'));
+    let list; try { list = await api('/api/admin/items?type=' + type); } catch (e) { body.replaceChildren(h('p', { class: 'errs' }, 'تعذر التحميل')); return; }
+    const cols = ent.list.map(k => ent.fields.find(f => f.key === k)).filter(Boolean);
+    const hasImg = ent.fields.some(f => f.key === 'images');
+    if (!list.length) { body.replaceChildren(h('p', { class: 'muted' }, 'لا توجد عناصر بعد. اضغط «إضافة» للبدء.')); return; }
+    body.replaceChildren(h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, hasImg ? h('th') : null, h('th', null, '#'), cols.map(c => h('th', null, c.label)), ent.fields.some(f => f.key === 'published') ? h('th', null, 'منشور') : null, h('th'))),
+      h('tbody', null, list.map(it => h('tr', null, hasImg ? h('td', null, it.images && it.images[0] ? h('img', { src: it.images[0], alt: '' }) : '') : null, h('td', null, it.id), cols.map(c => h('td', null, cell(c, it))), ent.fields.some(f => f.key === 'published') ? h('td', null, it.published === false ? '✕' : '✓') : null,
+        h('td', { style: 'white-space:nowrap' }, h('button', { class: 'btn sm', onclick: () => form(it) }, 'تعديل'), ' ', h('button', { class: 'btn sm del', onclick: async () => { if (!confirm('حذف هذا العنصر نهائياً؟ لا يمكن التراجع.')) return; try { await api('/api/admin/items/' + it.id, 'DELETE'); delete refCache[type]; toast('تم الحذف'); load(); } catch { toast('تعذر الحذف', true); } } }, 'حذف'))))))));
+  }
+  function form(it) {
+    const f = buildForm(ent.fields, it);
+    main.replaceChildren(h('div', { class: 'bar' }, h('h1', { style: 'margin:0' }, it ? `تعديل ${ent.label} #${it.id}` : `إضافة ${ent.label}`)), f.el,
+      h('div', { class: 'bar', style: 'margin-top:18px' }, h('button', { class: 'btn gold', onclick: async e => {
+        e.target.disabled = true;
+        try { const data = f.get(); if (it) await api('/api/admin/items/' + it.id, 'PUT', { data }); else await api('/api/admin/items', 'POST', { type, data }); delete refCache[type]; toast('تم الحفظ'); entityView(type, main); }
+        catch (er) { showErr(f.errBox, er); e.target.disabled = false; }
+      } }, 'حفظ ونشر'), h('button', { class: 'btn', onclick: () => entityView(type, main) }, 'إلغاء')));
+  }
+  load();
+}
+
+/* ---------- settings ---------- */
+async function settingsView(main) {
+  const vals = await api('/api/admin/settings'); const f = buildForm(schema.settings, vals);
+  main.replaceChildren(h('h1', null, 'المحتوى العام والإعدادات'), f.el, h('div', { class: 'bar', style: 'margin-top:18px' }, h('button', { class: 'btn gold', onclick: async e => {
+    e.target.disabled = true; try { await api('/api/admin/settings', 'PUT', f.get()); toast('تم حفظ الإعدادات'); } catch (er) { showErr(f.errBox, er); } e.target.disabled = false;
+  } }, 'حفظ')));
+}
+
+/* ---------- Excel / CSV import ---------- */
+async function importView(main) {
+  let type = 'car', parsed = null; const imageMap = {};
+  const typeSel = h('select', { onchange: () => { type = typeSel.value; parsed = null; draw(); } }, [['car', 'السيارات'], ['property', 'العقارات'], ['product', 'منتجات الحبوب والبقوليات']].map(([v, l]) => h('option', { value: v }, l)));
+  const body = h('div'); const imgStatus = h('p', { class: 'muted' }, 'لم تُرفع صور بعد.'); const result = h('div');
+  main.replaceChildren(h('h1', null, 'استيراد من Excel'), h('div', { class: 'card form' }, h('label', { class: 'f' }, 'نوع البيانات', typeSel)), body, result);
+  const imgInput = h('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,image/gif' });
+  imgInput.addEventListener('change', async () => {
+    let ok = 0, bad = 0; imgStatus.textContent = 'جارٍ رفع الصور…';
+    for (const f of imgInput.files) { try { imageMap[f.name.toLowerCase()] = await upload(f); ok++; } catch { bad++; } imgStatus.textContent = `تم رفع ${ok} صورة${bad ? ` — فشل ${bad}` : ''} (إجمالي الصور الجاهزة: ${Object.keys(imageMap).length})`; }
+    imgInput.value = '';
+  });
+  const fileInput = h('input', { type: 'file', accept: '.xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files[0]; if (!f) return; result.replaceChildren(h('p', { class: 'muted' }, 'جارٍ قراءة الملف…'));
+    try {
+      const r = await fetch('/api/admin/import/parse?type=' + type, { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: f });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'تعذر قراءة الملف');
+      parsed = d; await check();
+    } catch (e) { result.replaceChildren(h('div', { class: 'errs' }, e.message)); }
+    fileInput.value = '';
+  });
+  async function commit(dry) { return api('/api/admin/import/commit', 'POST', { type, rows: parsed.rows, imageMap, dryRun: dry }); }
+  async function check() {
+    if (!parsed.rows.length) { result.replaceChildren(h('div', { class: 'errs' }, 'لا توجد صفوف بيانات في الملف.')); return; }
+    const d = await commit(true);
+    const problems = d.results.filter(x => !x.ok || x.warnings.length);
+    result.replaceChildren(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, '٣. نتيجة الفحص'),
+      parsed.unknown.length ? h('p', { class: 'muted' }, 'أعمدة غير معروفة تم تجاهلها: ' + parsed.unknown.join('، ')) : null,
+      h('div', { class: 'grid4' }, h('div', { class: 'kpi' }, h('small', null, 'إجمالي الصفوف'), h('b', null, d.results.length)), h('div', { class: 'kpi' }, h('small', null, 'صالحة للاستيراد'), h('b', null, d.valid)), h('div', { class: 'kpi' }, h('small', null, 'بها أخطاء (لن تُستورد)'), h('b', { style: d.invalid ? 'color:var(--bad)' : '' }, d.invalid))),
+      problems.length ? h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'الصف'), h('th', null, 'الحالة'), h('th', null, 'التفاصيل'))), h('tbody', null, problems.map(p => h('tr', null, h('td', null, p.row), h('td', null, p.ok ? 'تنبيه' : 'خطأ'), h('td', null, [...p.errors, ...p.warnings].join(' — ')))))))
+        : h('p', { class: 'muted' }, 'لا توجد مشكلات.'),
+      h('div', { class: 'bar', style: 'margin-top:14px' }, h('button', { class: 'btn gold', disabled: !d.valid, onclick: async e => {
+        e.target.disabled = true;
+        try { const r = await commit(false); delete refCache.category; delete refCache.product; toast(`تم استيراد ${r.created} عنصر`); parsed = null; result.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'ok', style: 'color:var(--ok)' }, `تم استيراد ${r.created} عنصر بنجاح${r.invalid ? ` (تم تجاهل ${r.invalid} صفاً بها أخطاء)` : ''}.`), h('button', { class: 'btn', onclick: () => go(type === 'car' ? 'car' : type === 'property' ? 'property' : 'product') }, 'عرض العناصر المستوردة'))); }
+        catch { toast('فشل الاستيراد', true); e.target.disabled = false; }
+      } }, `استيراد ${d.valid} صف صالح`), h('button', { class: 'btn', onclick: () => { parsed = null; result.replaceChildren(); } }, 'إلغاء'))));
+  }
+  async function draw() {
+    result.replaceChildren();
+    let cols = []; try { cols = await api('/api/admin/import/columns?type=' + type); } catch {}
+    body.replaceChildren(
+      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, '١. حمّل القالب واملأه'), h('p', { class: 'muted' }, 'كل عنصر في صف مستقل بدءاً من الصف الثاني. لا تغيّر أسماء الأعمدة. يُقبل ملف .xlsx أو .csv (UTF-8). الحد الأقصى 2000 صف.'),
+        h('a', { class: 'btn gold', href: '/api/admin/import/template?type=' + type, download: '' }, 'تحميل قالب Excel'),
+        h('details', { style: 'margin-top:12px' }, h('summary', null, 'شرح الأعمدة'), h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'العمود'), h('th', null, 'الوصف'), h('th', null, 'ملاحظات'))), h('tbody', null, cols.map(c => h('tr', null, h('td', { dir: 'ltr' }, c.col), h('td', null, c.label + (c.required ? ' *' : '')), h('td', null, c.note)))))))),
+      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, '٢. ارفع الصور (اختياري)'), h('p', { class: 'muted' }, 'اختر ملفات الصور، ثم اكتب أسماءها كما هي (مثل car1.jpg) في عمود images مفصولة بـ ; . يمكنك أيضاً إضافة الصور لاحقاً من نموذج التعديل.'), imgInput, imgStatus),
+      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, '٣. ارفع ملف البيانات'), h('p', { class: 'muted' }, 'سيُفحص الملف أولاً وتظهر لك النتيجة قبل أي استيراد فعلي.'), fileInput));
+  }
+  draw();
+}
+
+/* ---------- translations ---------- */
+async function translationsView(main) {
+  const ov = await api('/api/admin/translations'); const inputs = {};
+  const keys = Object.keys(I18N.en); const tbody = h('tbody');
+  const q = h('input', { placeholder: 'بحث عن مفتاح أو نص…', oninput: () => { const s = q.value.toLowerCase(); [...tbody.children].forEach(tr => { tr.hidden = !!s && !tr.dataset.s.includes(s); }); } });
+  for (const k of keys) {
+    const tr = h('tr', { 'data-s': (k + ' ' + LANGS.map(([l]) => I18N[l][k]).join(' ')).toLowerCase() }, h('td', { dir: 'ltr', style: 'font-size:.78rem;color:var(--mute)' }, k));
+    for (const [l] of LANGS) { const i = h('input', { value: (ov[l] && ov[l][k]) || I18N[l][k] || '', dir: l === 'ar' ? 'rtl' : 'ltr' }); inputs[l + '|' + k] = i; tr.append(h('td', null, i)); }
+    tbody.append(tr);
+  }
+  main.replaceChildren(h('h1', null, 'الترجمات'), h('p', { class: 'muted' }, 'عدّل نصوص الواجهة بالعربية والإنجليزية والفرنسية. محتوى السيارات والعقارات والمنتجات والخدمات تُترجم من نماذجها مباشرة. استخدم {name} وأمثالها كما هي داخل رسائل واتساب.'),
+    h('div', { class: 'bar' }, q, h('button', { class: 'btn gold', onclick: async e => {
+      const out = { ar: {}, en: {}, fr: {} };
+      for (const [l] of LANGS) for (const k of keys) { const v = inputs[l + '|' + k].value.trim(); out[l][k] = v === (I18N[l][k] || '') ? '' : v; }
+      e.target.disabled = true; try { await api('/api/admin/translations', 'PUT', out); toast('تم حفظ الترجمات'); } catch { toast('تعذر الحفظ', true); } e.target.disabled = false;
+    } }, 'حفظ الترجمات')),
+    h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'المفتاح'), LANGS.map(([, n]) => h('th', null, n)))), tbody)));
+}
+
+/* ---------- charts ---------- */
+function lineChart(keys, series, W = 760, H = 240) {
+  const p = { l: 40, r: 12, t: 12, b: 28 }; const max = Math.max(1, ...series.flatMap(s => s.data));
+  const nice = Math.ceil(max / 4) * 4 || 4; const x = i => p.l + (keys.length < 2 ? (W - p.l - p.r) / 2 : i * (W - p.l - p.r) / (keys.length - 1)); const y = v => H - p.b - v / nice * (H - p.t - p.b);
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': 'رسم بياني' });
+  for (let i = 0; i <= 4; i++) { const v = nice / 4 * i; s.append(svg('line', { x1: p.l, x2: W - p.r, y1: y(v), y2: y(v), stroke: '#2c2c31' }), svg('text', { x: p.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, String(Math.round(v)))); }
+  const step = Math.ceil(keys.length / 8);
+  keys.forEach((k, i) => { if (i % step === 0) s.append(svg('text', { x: x(i), y: H - 8, 'text-anchor': 'middle' }, k.length > 7 ? k.slice(5) : k)); });
+  for (const se of series) {
+    s.append(svg('polyline', { points: se.data.map((v, i) => `${x(i)},${y(v)}`).join(' '), fill: 'none', stroke: se.color, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }));
+    se.data.forEach((v, i) => { if (keys.length <= 40) s.append(svg('circle', { cx: x(i), cy: y(v), r: 3, fill: se.color }, svg('title', {}, `${keys[i]}: ${v}`))); });
+  }
+  return s;
+}
+function barChart(rows, series, W = 760) {
+  const rowH = 26 * series.length + 14, H = rows.length * rowH + 10; const max = Math.max(1, ...rows.flatMap(r => series.map(s => r[s.key])));
+  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': 'مقارنة' });
+  rows.forEach((r, i) => {
+    s.append(svg('text', { x: 0, y: i * rowH + 14 }, r.label));
+    series.forEach((se, j) => { const w = Math.max(2, r[se.key] / max * (W - 190)); s.append(svg('rect', { x: 90, y: i * rowH + j * 24 + 4, width: w, height: 18, rx: 4, fill: se.color }), svg('text', { x: 96 + w, y: i * rowH + j * 24 + 17 }, String(r[se.key]))); });
+  });
+  return s;
+}
+const legend = items => h('div', { class: 'legend' }, items.map(([n, c]) => h('span', null, h('i', { style: `background:${c}` }), n)));
+
+async function dashboardView(main) {
+  const iso = d => d.toISOString().slice(0, 10); const today = new Date();
+  const st = { from: iso(new Date(Date.now() - 29 * 864e5)), to: iso(today), group: 'day' };
+  const out = h('div');
+  const from = h('input', { type: 'date', value: st.from }), to = h('input', { type: 'date', value: st.to });
+  const grp = h('select', null, [['day', 'يومي'], ['week', 'أسبوعي'], ['month', 'شهري'], ['year', 'سنوي']].map(([v, l]) => h('option', { value: v }, l)));
+  const preset = (days, g) => () => { from.value = iso(new Date(Date.now() - (days - 1) * 864e5)); to.value = iso(new Date()); grp.value = g; load(); };
+  main.replaceChildren(h('h1', null, 'الإحصائيات والتحليلات'), h('div', { class: 'bar' },
+    h('button', { class: 'btn', onclick: preset(1, 'day') }, 'اليوم'), h('button', { class: 'btn', onclick: preset(7, 'day') }, '7 أيام'), h('button', { class: 'btn', onclick: preset(30, 'day') }, '30 يوماً'), h('button', { class: 'btn', onclick: preset(90, 'week') }, '90 يوماً'), h('button', { class: 'btn', onclick: preset(365, 'month') }, 'سنة'), h('button', { class: 'btn', onclick: preset(1825, 'year') }, '5 سنوات'),
+    h('label', { class: 'f' }, 'من', from), h('label', { class: 'f' }, 'إلى', to), h('label', { class: 'f' }, 'التجميع', grp), h('button', { class: 'btn gold', onclick: () => load() }, 'تطبيق')), out);
+  async function load() {
+    out.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…'));
+    let d; try { d = await api(`/api/admin/stats?from=${from.value}&to=${to.value}&group=${grp.value}`); } catch { out.replaceChildren(h('p', { class: 'errs' }, 'تعذر تحميل الإحصائيات')); return; }
+    const T = d.totals; const secs = ['home', 'cars', 'realestate', 'grains', 'petroleum'];
+    const kpi = (l, v) => h('div', { class: 'kpi' }, h('small', null, l), h('b', null, v.toLocaleString('en')));
+    const topTbl = (title, rows) => h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, title), rows.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'العنصر'), h('th', null, 'المشاهدات'), h('th', null, 'نقرات واتساب'))), h('tbody', null, rows.map(r => h('tr', null, h('td', null, r.name), h('td', null, r.views), h('td', null, r.wa))))) : h('p', { class: 'muted' }, 'لا توجد بيانات في هذه الفترة.'));
+    out.replaceChildren(
+      h('div', { class: 'grid4' }, kpi('إجمالي الزيارات', T.views), kpi('الصفحة الرئيسية', T.home), kpi('قسم السيارات', T.cars), kpi('القسم العقاري', T.realestate), kpi('الحبوب والبقوليات', T.grains), kpi('خدمات البترول', T.petroleum), kpi('زيارات صفحات التفاصيل', T.detail), kpi('نقرات واتساب', T.wa)),
+      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'الزيارات ونقرات واتساب'), legend([['الزيارات', COLORS.views], ['نقرات واتساب', COLORS.wa]]), lineChart(d.series.keys, [{ data: d.series.views, color: COLORS.views }, { data: d.series.wa, color: COLORS.wa }])),
+      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'مقارنة زيارات الأقسام عبر الزمن'), legend(secs.map(s => [SEC_NAMES[s], COLORS[s]])), lineChart(d.series.keys, secs.map(s => ({ data: d.series.bySection[s], color: COLORS[s] })))),
+      h('div', { class: 'cols2' },
+        h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'مقارنة الزيارات والنقرات (الأقسام)'), legend([['الزيارات', COLORS.views], ['نقرات واتساب', COLORS.wa]]), barChart(d.engagement.map(e => ({ label: SEC_NAMES[e.section], views: e.views, wa: e.wa })), [{ key: 'views', color: COLORS.views }, { key: 'wa', color: COLORS.wa }])),
+        h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'أكثر الأقسام تفاعلاً (زيارات + نقرات)'), h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, '#'), h('th', null, 'القسم'), h('th', null, 'التفاعل'))), h('tbody', null, d.engagement.map((e, i) => h('tr', null, h('td', null, i + 1), h('td', null, SEC_NAMES[e.section]), h('td', null, e.total))))))),
+      h('div', { class: 'cols2' }, topTbl('أكثر السيارات مشاهدة', d.top.car), topTbl('أكثر العقارات مشاهدة', d.top.property), topTbl('أكثر منتجات الحبوب مشاهدة', d.top.product), topTbl('أكثر خدمات البترول مشاهدة', d.top.petservice)),
+      h('p', { class: 'muted' }, 'تُسجَّل الأحداث دون أي بيانات شخصية (لا عنوان IP ولا ملفات تعريف ارتباط ولا معرّف زائر).'));
+  }
+  load();
+}
+
+/* ---------- account ---------- */
+function accountView(main) {
+  const cur = h('input', { type: 'password', autocomplete: 'current-password' }), nw = h('input', { type: 'password', autocomplete: 'new-password' }), box = h('div', { class: 'errs', hidden: true });
+  main.replaceChildren(h('h1', null, 'الحساب'), h('div', { class: 'card form' }, h('p', null, `المستخدم: ${me.username}`), box, h('label', { class: 'f' }, 'كلمة المرور الحالية', cur), h('label', { class: 'f' }, 'كلمة المرور الجديدة (12 حرفاً على الأقل)', nw),
+    h('div', null, h('button', { class: 'btn gold', onclick: async () => {
+      try { await api('/api/admin/password', 'POST', { current: cur.value, next: nw.value }); cur.value = nw.value = ''; box.hidden = true; toast('تم تغيير كلمة المرور'); }
+      catch (e) { box.hidden = false; box.textContent = e.message === 'wrong_current' ? 'كلمة المرور الحالية غير صحيحة' : 'كلمة المرور الجديدة ضعيفة (12 حرفاً على الأقل)'; }
+    } }, 'تغيير كلمة المرور'))), twofaCard());
+}
+
+/* two-factor authentication (Google Authenticator / Microsoft Authenticator / Authy ...) */
+function twofaCard() {
+  const card = h('div', { class: 'card form', style: 'margin-top:16px' });
+  const msg = h('div', { class: 'errs', hidden: true });
+  const fail = text => { msg.hidden = false; msg.textContent = text; };
+  const ERR = { wrong_password: 'كلمة المرور غير صحيحة', bad_code: 'الرمز غير صحيح أو منتهي، جرّب رمزاً جديداً', no_setup: 'ابدأ الإعداد من جديد', already: 'التحقق بخطوتين مفعّل بالفعل' };
+  const show = async () => {
+    let st; try { st = await api('/api/admin/2fa'); } catch { card.replaceChildren(h('p', null, 'تعذر تحميل حالة التحقق بخطوتين')); return; }
+    msg.hidden = true;
+    const head = h('h3', { style: 'margin-top:0' }, 'التحقق بخطوتين (2FA)');
+    if (st.enabled) {
+      const pw = h('input', { type: 'password', autocomplete: 'current-password' }), cd = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', dir: 'ltr', maxlength: 24 });
+      card.replaceChildren(head, h('p', null, h('b', { style: 'color:var(--ok,#3ecf8e)' }, 'مفعّل'), ` — رموز الاسترداد المتبقية: ${st.recoveryLeft}`), msg,
+        h('p', { class: 'muted' }, 'لإيقافه أدخل كلمة المرور ورمزاً من التطبيق (أو رمز استرداد).'),
+        h('label', { class: 'f' }, 'كلمة المرور', pw), h('label', { class: 'f' }, 'رمز التحقق', cd),
+        h('div', null, h('button', { class: 'btn', onclick: async () => {
+          if (!confirm('إيقاف التحقق بخطوتين سيجعل الحساب أقل أماناً. متابعة؟')) return;
+          try { await api('/api/admin/2fa/disable', 'POST', { password: pw.value, code: cd.value }); toast('تم إيقاف التحقق بخطوتين'); show(); } catch (e) { fail(ERR[e.message] || 'تعذر الإيقاف'); }
+        } }, 'إيقاف التحقق بخطوتين')));
+      return;
+    }
+    const pw = h('input', { type: 'password', autocomplete: 'current-password' });
+    card.replaceChildren(head, h('p', { class: 'muted' }, 'غير مفعّل. عند التفعيل يُطلب رمز من تطبيق Google Authenticator (أو ما يشبهه) بعد كلمة المرور في كل دخول، فلا تكفي كلمة المرور وحدها.'), msg,
+      h('label', { class: 'f' }, 'كلمة المرور (للتأكيد)', pw),
+      h('div', null, h('button', { class: 'btn gold', onclick: async () => {
+        try { const r = await api('/api/admin/2fa/setup', 'POST', { password: pw.value }); confirmStep(r); } catch (e) { fail(ERR[e.message] || 'تعذر بدء الإعداد'); }
+      } }, 'تفعيل التحقق بخطوتين')));
+  };
+  const confirmStep = r => {
+    const cd = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', dir: 'ltr', maxlength: 7, placeholder: '000000' });
+    card.replaceChildren(h('h3', { style: 'margin-top:0' }, 'إعداد التحقق بخطوتين'), msg,
+      h('ol', { style: 'line-height:1.9;padding-inline-start:20px' }, h('li', null, 'ثبّت تطبيق Google Authenticator (أو Microsoft Authenticator / Authy) على جوالك.'),
+        h('li', null, 'اختر «إضافة حساب» ثم «إدخال مفتاح الإعداد» (أو افتح الرابط أدناه من الجوال).'),
+        h('li', null, 'أدخل المفتاح التالي (الزمن: يعتمد على الوقت):')),
+      h('div', { dir: 'ltr', style: 'font:600 1.25rem/1.6 monospace;letter-spacing:.06em;background:var(--field,#1a1a1d);padding:12px 14px;border-radius:10px;user-select:all;text-align:center;word-break:break-all' }, r.spaced),
+      h('p', null, h('a', { href: r.uri, style: 'color:var(--gold,#d4af5a)' }, 'فتح في تطبيق المصادقة (من الجوال)')),
+      h('label', { class: 'f' }, 'ثم اكتب الرمز المكوّن من 6 أرقام الظاهر في التطبيق للتأكيد', cd),
+      h('div', { class: 'row' }, h('button', { class: 'btn gold', onclick: async () => {
+        try { const d = await api('/api/admin/2fa/enable', 'POST', { code: cd.value }); recovery(d.codes); } catch (e) { fail(ERR[e.message] || 'تعذر التفعيل'); }
+      } }, 'تأكيد وتفعيل'), h('button', { class: 'btn', onclick: show }, 'إلغاء')));
+    cd.focus();
+  };
+  const recovery = codes => card.replaceChildren(h('h3', { style: 'margin-top:0' }, 'تم التفعيل ✓'),
+    h('p', null, h('b', null, 'احفظ رموز الاسترداد هذه الآن في مكان آمن.'), ' كل رمز يُستخدم مرة واحدة لو فقدت جوالك. لن تظهر مرة أخرى.'),
+    h('pre', { dir: 'ltr', style: 'font:600 1.05rem/1.9 monospace;background:var(--field,#1a1a1d);padding:14px;border-radius:10px;user-select:all;white-space:pre-wrap' }, codes.join('\n')),
+    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => navigator.clipboard && navigator.clipboard.writeText(codes.join('\n')).then(() => toast('تم النسخ')) }, 'نسخ'), h('button', { class: 'btn gold', onclick: show }, 'حفظتها، متابعة')));
+  show();
+  return card;
+}
+
+/* ---------- shell ---------- */
+const NAV = [['dashboard', 'الإحصائيات'], ['car', null], ['blocked', null], ['|'], ['property', null], ['|'], ['category', null], ['product', null], ['route', null], ['|'], ['petservice', null], ['|'], ['import', 'استيراد من Excel'], ['settings', 'المحتوى والإعدادات'], ['translations', 'الترجمات'], ['account', 'الحساب']];
+function go(v) { view = v; render(); }
+function render() {
+  const side = h('aside', { class: 'side', id: 'side' }, h('img', { src: '/assets/img/logo.png', alt: 'SAWA UNITED' }),
+    NAV.map(([k, l]) => k === '|' ? h('hr') : h('button', { class: 'nav' + (view === k ? ' on' : ''), onclick: () => { side.classList.remove('open'); go(k); } }, l || schema.entities[k].plural)), h('hr'),
+    h('a', { class: 'nav', href: '/ar/', target: '_blank', style: 'display:block;padding:10px 12px;color:var(--silver)' }, 'عرض الموقع ↗'),
+    h('button', { class: 'nav', onclick: async () => { try { await api('/api/auth/logout', 'POST', {}); } catch {} location.href = '/'; } }, 'تسجيل الخروج'));
+  const main = h('main');
+  $('#app').replaceChildren(h('div', { class: 'top' }, h('b', null, 'SAWA UNITED'), h('button', { class: 'btn', onclick: () => side.classList.toggle('open') }, '☰')), h('div', { class: 'shell' }, side, main));
+  Promise.resolve().then(() => view === 'dashboard' ? dashboardView(main) : view === 'settings' ? settingsView(main) : view === 'import' ? importView(main) : view === 'translations' ? translationsView(main) : view === 'account' ? accountView(main) : entityView(view, main))
+    .catch(e => { if (e.message !== 'unauthorized') main.replaceChildren(h('p', { class: 'errs' }, 'حدث خطأ: ' + e.message)); });
+}
+(async () => {
+  try { me = await (await fetch('/api/admin/me')).json(); if (!me.csrf) throw 0; csrf = me.csrf; schema = await api('/api/admin/schema'); } catch { location.href = '/'; return; }
+  render();
+})();
+})();

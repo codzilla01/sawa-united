@@ -1,0 +1,6 @@
+# Caddy reverse proxy with automatic HTTPS.
+# Replace YOUR-DOMAIN and point the domain's DNS A record at the server.
+YOUR-DOMAIN, www.YOUR-DOMAIN {
+	encode gzip
+	reverse_proxy 127.0.0.1:3000
+}

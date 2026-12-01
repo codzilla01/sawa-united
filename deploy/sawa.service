@@ -1,0 +1,14 @@
+[Unit]
+Description=SAWA UNITED website
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/sawa-united
+ExecStart=/usr/bin/node server.js
+Restart=always
+User=sawa
+Environment=NODE_ENV=production
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
