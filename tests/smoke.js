@@ -18,13 +18,17 @@ server.listen(0, async () => {
     ok((await call('/')).r.status === 302, 'root redirects to language');
     for (const l of ['ar', 'en', 'fr']) { const t = await (await call('/' + l + '/cars')).r.text(); ok(t.includes(`lang="${l}"`) && t.includes('hreflang'), `SEO shell ${l}`); }
     ok((await call('/ar/nothing')).r.status === 404, '404 for unknown page');
-    let l = await call('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'tester', password: 'x' }) });
-    ok(l.r.status === 403, 'login requires X-Requested-With');
+    let l = await call('/api/auth/enter', { method: 'POST' });
+    ok(l.r.status === 403, 'entry requires X-Requested-With');
+    ok((await call('/api/auth/login', { method: 'POST', headers: { 'X-Requested-With': 'sawa' }, body: '{}' })).r.status === 404, 'password login no longer exists');
     const hdr = { 'Content-Type': 'application/json', 'X-Requested-With': 'sawa' };
-    l = await call('/api/auth/login', { method: 'POST', headers: hdr, body: JSON.stringify({ username: 'tester', password: 'wrong' }) });
-    ok(l.r.status === 401, 'wrong password rejected');
-    l = await call('/api/auth/login', { method: 'POST', headers: hdr, body: JSON.stringify({ username: 'tester', password: 'correct-horse-battery' }) });
-    ok(l.r.status === 200 && /HttpOnly/.test(l.r.headers.get('set-cookie')), 'login ok, HttpOnly cookie');
+    l = await call('/api/auth/enter', { method: 'POST', headers: hdr });
+    ok(l.r.status === 200 && /HttpOnly/.test(l.r.headers.get('set-cookie')), 'entry ok, HttpOnly cookie');
+    const first = l.r.headers.get('set-cookie').split(';')[0];
+    const second = await call('/api/auth/enter', { method: 'POST', headers: hdr });
+    ok(second.r.status === 409 && !second.r.headers.get('set-cookie'), 'second admin refused while a session is active');
+    cookie = '';
+    l = { r: { headers: { get: () => first } } };
     cookie = l.r.headers.get('set-cookie').split(';')[0];
     csrf = (await call('/api/admin/me')).j.csrf; ok(!!csrf, 'session + csrf');
     ok((await call('/api/admin/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).r.status === 403, 'CSRF enforced');
@@ -92,39 +96,16 @@ server.listen(0, async () => {
     ok((await adm('/api/admin/items/' + id, 'DELETE')).r.status === 200 && (await call('/api/public/items/' + id)).r.status === 404, 'delete car');
     await adm('/api/auth/logout', 'POST', {});
     ok((await call('/api/admin/me')).r.status === 401, 'logout invalidates session');
-    // two-factor authentication (TOTP)
-    {
-      const totp = require('../lib/totp');
-      ok(totp.hotp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 1) === '287082', 'TOTP matches RFC 6238 test vector (counter 1)');
-      l = await call('/api/auth/login', { method: 'POST', headers: hdr, body: JSON.stringify({ username: 'tester', password: 'correct-horse-battery' }) });
-      cookie = l.r.headers.get('set-cookie').split(';')[0]; csrf = (await call('/api/admin/me')).j.csrf;
-      ok((await adm('/api/admin/2fa/setup', 'POST', { password: 'wrong' })).r.status === 403, '2FA setup needs the password');
-      const su = (await adm('/api/admin/2fa/setup', 'POST', { password: 'correct-horse-battery' })).j;
-      ok(!!su.secret && su.uri.startsWith('otpauth://totp/'), '2FA setup returns secret + otpauth uri');
-      ok((await adm('/api/admin/2fa/enable', 'POST', { code: '000000' })).r.status === 422, '2FA enable rejects a wrong code');
-      const en = await adm('/api/admin/2fa/enable', 'POST', { code: totp.hotp(su.secret, Math.floor(Date.now() / 30000)) });
-      ok(en.r.status === 200 && en.j.codes.length === 8, '2FA enabled, recovery codes issued');
-      await adm('/api/auth/logout', 'POST', {}); cookie = '';
-      const lg = body => call('/api/auth/login', { method: 'POST', headers: hdr, body: JSON.stringify({ username: 'tester', password: 'correct-horse-battery', ...body }) });
-      l = await lg({}); ok(l.r.status === 200 && l.j.need2fa === true && !l.r.headers.get('set-cookie'), 'password alone does not log in when 2FA is on');
-      ok((await lg({ code: '123456' })).r.status === 401, 'wrong 2FA code rejected');
-      // the code used to enable is a replay: must be refused; use the next step's code instead
-      ok((await lg({ code: totp.hotp(su.secret, Math.floor(Date.now() / 30000)) })).r.status === 401, 'used TOTP code cannot be replayed');
-      l = await lg({ code: totp.hotp(su.secret, Math.floor(Date.now() / 30000) + 1) });
-      ok(l.r.status === 200 && /HttpOnly/.test(l.r.headers.get('set-cookie')), 'login with valid TOTP code');
-      await call('/api/auth/logout', { method: 'POST', headers: { 'X-CSRF-Token': (await call('/api/admin/me', { headers: { Cookie: l.r.headers.get('set-cookie').split(';')[0] } })).j.csrf, Cookie: l.r.headers.get('set-cookie').split(';')[0] } });
-      l = await lg({ code: en.j.codes[0] }); ok(l.r.status === 200, 'login with a recovery code');
-      ok((await lg({ code: en.j.codes[0] })).r.status === 401, 'recovery code is single-use');
-      cookie = l.r.headers.get('set-cookie').split(';')[0]; csrf = (await call('/api/admin/me')).j.csrf;
-      ok((await adm('/api/admin/2fa/disable', 'POST', { password: 'correct-horse-battery', code: '111111' })).r.status === 403, '2FA disable needs a valid code');
-      ok((await adm('/api/admin/2fa/disable', 'POST', { password: 'correct-horse-battery', code: en.j.codes[1] })).r.status === 200, '2FA disabled with password + recovery code');
-      await adm('/api/auth/logout', 'POST', {}); cookie = '';
-      l = await lg({}); ok(l.r.status === 200 && l.j.need2fa == null, 'login without 2FA works again');
-      cookie = l.r.headers.get('set-cookie').split(';')[0]; csrf = (await call('/api/admin/me')).j.csrf; await adm('/api/auth/logout', 'POST', {}); cookie = '';
-    }
-    // brute-force lock
-    let last; for (let i = 0; i < 9; i++) last = await call('/api/auth/login', { method: 'POST', headers: hdr, body: JSON.stringify({ username: 'tester', password: 'bad' + i }) });
-    ok(last.r.status === 429, 'login rate limiting');
+    // single session: after logout another admin can enter; idle sessions expire
+    l = await call('/api/auth/enter', { method: 'POST', headers: hdr });
+    ok(l.r.status === 200, 'entry allowed again after logout');
+    cookie = l.r.headers.get('set-cookie').split(';')[0];
+    ok((await call('/api/auth/enter', { method: 'POST', headers: hdr })).r.status === 200, 'active browser re-enters');
+    db.prepare('UPDATE sessions SET expires_at=?').run(Date.now() - 1000);
+    ok((await call('/api/admin/me')).r.status === 401, 'idle session expired');
+    cookie = '';
+    l = await call('/api/auth/enter', { method: 'POST', headers: hdr });
+    ok(l.r.status === 200, 'entry allowed after the idle session expired');
   } catch (e) { console.error(e); fails++; }
   console.log(fails ? `\n${fails} FAILED` : '\nAll tests passed'); server.close(); process.exit(fails ? 1 : 0);
 });

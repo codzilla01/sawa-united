@@ -211,12 +211,10 @@ route('POST', /^\/api\/track$/, async (req, res) => {
 });
 
 // auth
-route('POST', /^\/api\/auth\/login$/, async (req, res) => {
-  const b = await readJson(req, 4096);
-  const r = auth.login(clientIp(req), b.username, b.password, b.code);
-  if (r.error === 'locked') return fail(req, res, 429, 'locked');
-  if (r.error) return fail(req, res, 401, 'invalid');
-  if (r.need2fa) return json(req, res, 200, { need2fa: true });
+route('POST', /^\/api\/auth\/enter$/, (req, res, ctx) => {
+  if (auth.session(ctx.token)) return json(req, res, 200, { ok: true }); // this browser is already the active admin
+  const r = auth.enter();
+  if (r.error) return fail(req, res, 409, 'busy');
   json(req, res, 200, { ok: true }, { 'Set-Cookie': `sid=${r.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${r.maxAge}${SECURE ? '; Secure' : ''}` });
 });
 route('POST', /^\/api\/auth\/logout$/, (req, res, ctx) => {
@@ -374,7 +372,7 @@ const server = http.createServer(async (req, res) => {
           if (!user) return fail(req, res, 401, 'unauthorized');
           if (method !== 'GET' && req.headers['x-csrf-token'] !== user.csrf) return fail(req, res, 403, 'csrf');
           ctx.user = user;
-        } else if (method === 'POST' && pathname === '/api/auth/login' && req.headers['x-requested-with'] !== 'sawa') return fail(req, res, 403, 'csrf');
+        } else if (method === 'POST' && pathname === '/api/auth/enter' && req.headers['x-requested-with'] !== 'sawa') return fail(req, res, 403, 'csrf');
         return await r.handler(req, res, ctx);
       }
       return fail(req, res, 404, 'not found');

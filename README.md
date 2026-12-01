@@ -13,13 +13,9 @@ npm test                        # end-to-end smoke tests on a temporary DB
 The database (`data/sawa.db`) and `uploads/` are created automatically. `db/schema.sql` is the schema (applied idempotently on start).
 
 ## Admin access
-No link exists in the public site. **Long-press the logo for 2 seconds** → login dialog → `/admin`.
-The long press only reveals the dialog; security is server-side: scrypt-hashed passwords, HttpOnly + SameSite=Strict session cookie (8 h, only a SHA-256 of the token is stored), CSRF token on all writes, login rate limiting (8 failures / 15 min per IP and per username), `/admin` and `/api/admin/*` return 404/401 without a valid session, strict CSP, validated uploads (magic-byte check, 10 MB, random file names).
-To reset a password: run `npm run create-admin -- <existing-username>` again.
+No link exists in the public site. **Press and hold the logo for 1 second** → `/admin`. There is no password or code.
+Only **one admin session can be active at a time**: while another admin is inside, entry is refused (409). A session ends on logout or after 30 minutes of inactivity. The session cookie is HttpOnly + SameSite=Strict (only a SHA-256 of the token is stored), writes need a CSRF token, `/admin` and `/api/admin/*` return 404/401 without a session, strict CSP, validated uploads (magic-byte check, 10 MB, random file names).
 
-### Two-factor authentication (2FA)
-Dashboard → Account → "تفعيل التحقق بخطوتين": enter your password, add the shown key to Google Authenticator (or Microsoft Authenticator / Authy), confirm with a 6-digit code, then save the 8 one-time recovery codes. From then on, sign-in asks for the code after the password. Codes cannot be replayed; wrong codes count toward the login rate limit.
-If the phone and recovery codes are lost: on the server run `npm run reset-2fa -- <username>`, then enable it again.
 
 ## What is managed from the dashboard
 Cars, rental blocked periods, properties, grain categories/products, trade routes (grains & petroleum, with marketing text), petroleum services, home content/order, logo & images, company data, social links, the **single official WhatsApp URL**, interface translations, analytics.

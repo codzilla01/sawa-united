@@ -4,11 +4,7 @@ const LANGS = ['ar', 'en', 'fr'];
 const SLUGS = { cars: 'cars', realestate: 'real-estate', grains: 'grains', petroleum: 'petroleum' };
 const SEC_BY_SLUG = Object.fromEntries(Object.entries(SLUGS).map(([k, v]) => [v, k]));
 const ITEM_TYPE = { cars: 'car', realestate: 'property', grains: 'product', petroleum: 'petservice' };
-const LOGIN_TXT = {
-  ar: { title: 'تسجيل الدخول', user: 'اسم المستخدم', pass: 'كلمة المرور', go: 'دخول', cancel: 'إلغاء', invalid: 'بيانات الدخول غير صحيحة.', locked: 'محاولات كثيرة. حاول بعد قليل.', fail: 'تعذر الاتصال بالخادم.', code: 'رمز التحقق', hint: 'أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة، أو أحد رموز الاسترداد.' },
-  en: { title: 'Sign in', user: 'Username', pass: 'Password', go: 'Sign in', cancel: 'Cancel', invalid: 'Invalid credentials.', locked: 'Too many attempts. Try again later.', fail: 'Could not reach the server.', code: 'Verification code', hint: 'Enter the 6-digit code from your authenticator app, or a recovery code.' },
-  fr: { title: 'Connexion', user: 'Nom d’utilisateur', pass: 'Mot de passe', go: 'Se connecter', cancel: 'Annuler', invalid: 'Identifiants invalides.', locked: 'Trop de tentatives. Réessayez plus tard.', fail: 'Serveur injoignable.', code: 'Code de vérification', hint: 'Saisissez le code à 6 chiffres de votre application d’authentification, ou un code de secours.' }
-};
+const BUSY_TXT = { ar: 'يوجد مسؤول آخر داخل الإدارة حالياً. حاول لاحقاً.', en: 'Another admin is currently signed in. Try again later.', fr: 'Un autre administrateur est connecté. Réessayez plus tard.' };
 const ICONS = {
   wa: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16.04 3C9.4 3 4 8.4 4 15.03c0 2.12.55 4.18 1.6 6L4 28l7.17-1.88a12 12 0 0 0 4.87 1.02h.01C22.68 27.14 28 21.74 28 15.1A12.03 12.03 0 0 0 16.04 3zm0 21.9h-.01a9.97 9.97 0 0 1-5.08-1.39l-.36-.22-3.78.99 1.01-3.69-.24-.38a9.96 9.96 0 0 1-1.53-5.3c0-5.5 4.48-9.98 10-9.98 2.67 0 5.18 1.04 7.06 2.93a9.9 9.9 0 0 1 2.92 7.06c0 5.5-4.48 9.98-9.99 9.98zm5.47-7.47c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.27-.47-2.42-1.49-.9-.8-1.5-1.78-1.67-2.08-.17-.3-.02-.46.13-.61.14-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.23 1.36.2 1.87.12.57-.08 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.13-.27-.2-.57-.35z"/></svg>',
   cars: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 30v-6l5-9h22l6 9h3v6z"/><circle cx="14" cy="32" r="4" fill="#0b0b0c"/><circle cx="34" cy="32" r="4" fill="#0b0b0c"/><path d="M12 24h24"/></svg>',
@@ -366,12 +362,20 @@ let navEl, pageEl, footEl, hdrEl;
 function buildHeader() {
   const logoImg = h('img', { src: S.logo || '/assets/img/logo.png', alt: ml(S.company_name), width: 67, height: 60 });
   const logo = h('a', { class: 'logo', href: L('/'), 'data-link': '', 'aria-label': ml(S.company_name) }, logoImg);
-  let timer = null, long = false;
-  const start = e => { if (e.button > 0) return; long = false; clearTimeout(timer); timer = setTimeout(() => { long = true; openLogin(); }, 2000); };
-  const stop = () => clearTimeout(timer);
-  ['pointerdown'].forEach(ev => logo.addEventListener(ev, start)); ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => logo.addEventListener(ev, stop));
-  logo.addEventListener('click', e => { if (long) { e.preventDefault(); e.stopImmediatePropagation(); long = false; } }, true);
+  // Holding the logo for 1 second enters the admin panel (one admin session at a time)
+  let hold = null, held = false, sx = 0, sy = 0;
+  const cancel = () => { clearTimeout(hold); hold = null; };
+  logo.style.cssText += ';-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation';
+  logo.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    held = false; sx = e.clientX; sy = e.clientY; cancel();
+    hold = setTimeout(() => { hold = null; held = true; enterAdmin(); }, 1000);
+  });
+  logo.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) cancel(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => logo.addEventListener(ev, cancel));
+  logo.addEventListener('click', e => { if (held) { held = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   logo.addEventListener('contextmenu', e => e.preventDefault());
+  logo.addEventListener('dragstart', e => e.preventDefault());
   const order = (S.home_order && S.home_order.length ? S.home_order : ['cars', 'realestate', 'grains', 'petroleum']);
   navEl = h('nav', { class: 'nav', id: 'nav', 'aria-label': 'main' }, order.map((s, i) => link(sectionPath(s), 'nav-' + s + (i === 0 ? ' first' : ''), t('nav.' + s))),
     h('div', { class: 'lang', role: 'group', 'aria-label': 'language' }, LANGS.map(l => h('button', { type: 'button', lang: l, 'aria-current': l === lang ? 'true' : 'false', onclick: () => switchLang(l) }, l.toUpperCase()))));
@@ -390,30 +394,12 @@ function buildFooter() {
       socials.length ? h('li', { style: 'margin-top:10px' }, h('b', null, t('footer.follow'))) : null, socials.map(([k, n]) => h('li', null, h('a', { href: S['social_' + k], target: '_blank', rel: 'noopener noreferrer' }, n)))))),
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${ml(S.company_name)}. ${t('footer.rights')}`)));
 }
-function openLogin() {
-  if ($('.modal')) return;
-  const T = LOGIN_TXT[lang]; const err = h('div', { class: 'err', role: 'alert' });
-  const u = h('input', { name: 'username', autocomplete: 'username', required: true, maxlength: 64, dir: 'ltr' }), p = h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true, maxlength: 256, dir: 'ltr' });
-  const close = () => { m.remove(); document.removeEventListener('keydown', esc); }; const esc = e => { if (e.key === 'Escape') close(); };
-  // second step (shown only when the account has two-factor authentication)
-  const c = h('input', { name: 'code', autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 24, dir: 'ltr' });
-  const codeRow = h('div', { hidden: true }, h('p', { class: 'note' }, T.hint), h('label', { class: 'f' }, T.code, c));
-  let step2 = false;
-  const form = h('form', { onsubmit: async e => {
-    e.preventDefault(); err.textContent = '';
-    try {
-      const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'sawa' }, body: JSON.stringify({ username: u.value, password: p.value, code: c.value }) });
-      if (r.ok) {
-        const d = await r.json().catch(() => ({}));
-        if (d.need2fa) { step2 = true; codeRow.hidden = false; u.readOnly = p.readOnly = true; c.focus(); return; }
-        location.href = '/admin'; return;
-      }
-      err.textContent = r.status === 429 ? T.locked : T.invalid; if (step2) { c.value = ''; c.focus(); }
-    } catch { err.textContent = T.fail; }
-  } }, h('h3', null, T.title), h('label', { class: 'f' }, T.user, u), h('label', { class: 'f' }, T.pass, p), codeRow, err,
-    h('div', { class: 'row' }, h('button', { class: 'btn btn-gold', type: 'submit' }, T.go), h('button', { class: 'btn btn-line', type: 'button', onclick: close }, T.cancel)));
-  const m = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', onclick: e => { if (e.target === m) close(); } }, form);
-  document.addEventListener('keydown', esc); document.body.append(m); u.focus();
+async function enterAdmin() {
+  try {
+    const r = await fetch('/api/auth/enter', { method: 'POST', headers: { 'X-Requested-With': 'sawa' } });
+    if (r.ok) { location.href = '/admin'; return; }
+    alert(r.status === 409 ? BUSY_TXT[lang] : 'Error');
+  } catch { alert('Error'); }
 }
 function switchLang(l) {
   document.cookie = `lang=${l}; path=/; max-age=31536000; SameSite=Lax`;
