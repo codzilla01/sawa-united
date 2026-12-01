@@ -25,7 +25,7 @@ async function api(url, method = 'GET', body) {
 async function upload(file) {
   const r = await fetch('/api/admin/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Content-Type': file.type || 'application/octet-stream' }, body: file });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 413 ? 'الملف أكبر من 10MB' : r.status === 415 ? 'نوع الصورة غير مدعوم (JPG/PNG/WEBP/GIF)' : 'فشل الرفع');
+  if (!r.ok) throw new Error(r.status === 413 ? 'الملف كبير جداً (الصور 10MB، الفيديو 50MB)' : r.status === 415 ? 'نوع الملف غير مدعوم (JPG/PNG/WEBP/GIF أو MP4/WebM)' : 'فشل الرفع');
   return d.url;
 }
 const mlv = o => (o && (o.ar || o.en || o.fr)) || '';
@@ -69,6 +69,15 @@ function editor(fd, value) {
         } file.value = '';
       });
       draw(); return { el: wrap(box, file), get: () => multi ? list : (list[0] || '') };
+    }
+    case 'videos': {
+      let list = [...(value || [])]; const box = h('div', { class: 'imgs' }), file = h('input', { type: 'file', accept: 'video/mp4,video/webm', multiple: true });
+      const draw = () => box.replaceChildren(...list.map((u, i) => h('div', { class: 'im vid' }, h('video', { src: u, controls: true, preload: 'metadata' }), h('div', null, h('button', { type: 'button', class: 'btn sm del', onclick: () => { list.splice(i, 1); draw(); } }, '✕')))));
+      file.addEventListener('change', async () => {
+        for (const f of file.files) { try { toast('جاري رفع الفيديو…'); const u = await upload(f); if (list.length < (fd.max || 6)) list.push(u); draw(); } catch (e) { toast(e.message, true); } }
+        file.value = '';
+      });
+      draw(); return { el: wrap(box, file), get: () => list };
     }
     case 'order': {
       let arr = (value && value.length ? value : fd.options.map(o => o.v)); const box = h('div', { class: 'ord' });

@@ -297,7 +297,8 @@ async function pageProperty(id) {
     h('div', { class: 'info' }, h('h1', null, ml(p.title)), badge(p.status), h('div', { class: 'bigprice' }, p.price != null ? money(p.price, p.currency) : t('price.contact')),
       h('div', { class: 'specs' }, spec(t('f.type'), optLabel(p.ptype)), spec(t('f.size'), p.size ? `${num(p.size)} ${t('f.sqm')}` : ''), spec(t('f.country'), optLabel(p.country)), spec(t('f.city'), ml(p.city)), spec(t('f.district'), ml(p.district)), spec(t('f.bedrooms'), p.bedrooms), spec(t('f.bathrooms'), p.bathrooms)),
       h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.property', { name: ml(p.title) }), { section: 'realestate', itemType: 'property', itemId: p.id })),
-      textBlock(t('f.description'), p.description), listBlock(t('f.details'), p.details))));
+      textBlock(t('f.description'), p.description), listBlock(t('f.details'), p.details),
+      p.videos && p.videos.length ? h('div', { class: 'vids' }, h('h3', null, t('common.videos')), p.videos.map(v => h('video', { src: v, controls: true, preload: 'metadata', playsinline: true }))) : null)));
 }
 
 async function pageGrains() {

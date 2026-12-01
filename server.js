@@ -27,11 +27,11 @@ const db = openDb(process.env.DB_PATH || path.join(ROOT, 'data', 'sawa.db'));
 const auth = createAuth(db);
 
 /* ---------- helpers ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.webm': 'video/webm', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
 const SEC_HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 };
 const clientIp = req => (TRUST_PROXY && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress) || '';
 const parseCookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(c => c.trim().split(/=(.*)/s).slice(0, 2)).filter(x => x[0]));
@@ -67,6 +67,17 @@ function serveFile(req, res, file, cache) {
     if (err || !st.isFile()) return send(req, res, 404, 'Not found', { 'Content-Type': MIME['.txt'] });
     const etag = `"${st.size}-${Math.floor(st.mtimeMs)}"`;
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, ...SEC_HEADERS }); return res.end(); }
+    const isVid = /\.(mp4|webm)$/i.test(file), vt = MIME[path.extname(file).toLowerCase()];
+    if (isVid) {
+      const rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      let a = 0, z = st.size - 1, code = 200;
+      if (rg && (rg[1] || rg[2])) {
+        a = rg[1] === '' ? Math.max(0, st.size - +rg[2]) : +rg[1]; z = rg[1] === '' || rg[2] === '' ? st.size - 1 : Math.min(+rg[2], st.size - 1); code = 206;
+        if (a > z || a >= st.size) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}`, ...SEC_HEADERS }); return res.end(); }
+      }
+      res.writeHead(code, { 'Content-Type': vt, 'Content-Length': z - a + 1, 'Accept-Ranges': 'bytes', 'Cache-Control': cache, ETag: etag, ...(code === 206 ? { 'Content-Range': `bytes ${a}-${z}/${st.size}` } : {}), ...SEC_HEADERS });
+      return req.method === 'HEAD' ? res.end() : fs.createReadStream(file, { start: a, end: z }).pipe(res);
+    }
     fs.readFile(file, (e, data) => e ? send(req, res, 500, 'Error') : send(req, res, 200, data, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': cache, ETag: etag }));
   });
 }
@@ -131,6 +142,8 @@ function sniff(b) {
   if (b.length > 8 && b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
   if (b.length > 12 && b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP') return 'webp';
   if (b.length > 6 && /^GIF8[79]a$/.test(b.slice(0, 6).toString())) return 'gif';
+  if (b.length > 12 && b.slice(4, 8).toString() === 'ftyp') return 'mp4';
+  if (b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'webm';
   return null;
 }
 
@@ -278,8 +291,9 @@ route('PUT', /^\/api\/admin\/translations$/, async (req, res) => {
 }, { admin: true });
 route('GET', /^\/api\/admin\/stats$/, (req, res, { query }) => json(req, res, 200, stats(Object.fromEntries(query))), { admin: true });
 route('POST', /^\/api\/admin\/upload$/, async (req, res) => {
-  const buf = await readBody(req, 10 * 1024 * 1024);
+  const buf = await readBody(req, 50 * 1024 * 1024);
   const ext = sniff(buf); if (!ext) return fail(req, res, 415, 'unsupported');
+  if (buf.length > 10 * 1024 * 1024 && ext !== 'mp4' && ext !== 'webm') return fail(req, res, 413, 'too large');
   const name = crypto.randomBytes(12).toString('hex') + '.' + ext;
   fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
   json(req, res, 201, { url: '/uploads/' + name });

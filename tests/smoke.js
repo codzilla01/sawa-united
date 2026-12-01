@@ -38,6 +38,15 @@ server.listen(0, async () => {
     let up = await call('/api/admin/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: png });
     ok(up.r.status === 201 && (await call(up.j.url)).r.status === 200, 'image upload + serve');
     ok((await call('/api/admin/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: Buffer.from('<script>alert(1)</script>') })).r.status === 415, 'non-image upload rejected');
+    // property videos
+    const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(2000, 7)]);
+    const vu = await call('/api/admin/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: mp4 });
+    ok(vu.r.status === 201 && /\.mp4$/.test(vu.j.url), 'video upload');
+    const pv = await adm('/api/admin/items', 'POST', { type: 'property', data: { title: { ar: 'عقار', en: 'Prop', fr: '' }, ptype: 'land_sale', country: 'egypt', status: 'available', images: [up.j.url], videos: [vu.j.url, '/etc/x.mp4', 'http://evil/x.mp4'] } });
+    ok(pv.r.status === 201 && (await call('/api/public/items/' + pv.j.id)).j.videos.length === 1, 'property videos saved, bad paths stripped');
+    await adm('/api/admin/items/' + pv.j.id, 'DELETE');
+    const rg = await fetch(B + vu.j.url, { headers: { Range: 'bytes=0-99' } });
+    ok(rg.status === 206 && (await rg.arrayBuffer()).byteLength === 100 && rg.headers.get('content-type') === 'video/mp4', 'video range request');
     // CRUD car
     let c = await adm('/api/admin/items', 'POST', { type: 'car', data: { name: { ar: 'سيارة اختبار', en: 'Test car', fr: '' }, status: 'available', price_daily: 100, currency: 'USD', images: [up.j.url], country: 'egypt' } });
     ok(c.r.status === 201, 'create car'); const id = c.j.id;
