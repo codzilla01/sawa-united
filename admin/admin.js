@@ -347,8 +347,8 @@ async function backupView(main) {
       : h('p', { class: 'muted' }, 'لا توجد نسخ احتياطية بعد.'));
   };
   const btn = h('button', { class: 'btn gold', onclick: async () => { btn.disabled = true; btn.textContent = 'جارٍ إنشاء النسخة...'; try { const r = await api('/api/admin/backups', 'POST', {}); toast('تم إنشاء النسخة في ' + (r.ms / 1000).toFixed(1) + ' ث'); await load(); } catch { toast('فشل إنشاء النسخة', true); } btn.disabled = false; btn.textContent = 'إنشاء نسخة الآن'; } }, 'إنشاء نسخة الآن');
-  const ERRS = { 'unsupported file': 'نوع الملف غير مدعوم. ارفع ملف .tar.gz من «تنزيل كامل» أو ملف sawa.db', 'no database in archive': 'الملف المضغوط لا يحتوي على قاعدة بيانات', 'invalid database': 'قاعدة البيانات في الملف تالفة أو ليست لهذا الموقع', 'too large': 'الملف أكبر من 2GB' };
-  const file = h('input', { type: 'file', accept: '.gz,.tgz,.db,application/gzip', hidden: true, onchange: async () => {
+  const ERRS = { 'unsupported file': 'نوع الملف غير مدعوم. ارفع ملف .tar.gz من «تنزيل كامل» أو sawa.db أو ملف نسخة JSON', 'invalid json': 'ملف JSON ليس نسخة احتياطية صالحة من الموقع', 'no database in archive': 'الملف المضغوط لا يحتوي على قاعدة بيانات', 'invalid database': 'قاعدة البيانات في الملف تالفة أو ليست لهذا الموقع', 'too large': 'الملف أكبر من 2GB' };
+  const file = h('input', { type: 'file', accept: '.gz,.tgz,.db,.json,application/gzip,application/json', hidden: true, onchange: async () => {
     const f = file.files[0]; file.value = ''; if (!f) return;
     upBtn.disabled = true; upBtn.textContent = 'جارٍ الرفع...';
     try {

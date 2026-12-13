@@ -138,6 +138,13 @@ server.listen(0, async () => {
     fs.rmSync(path.join(process.env.UPLOAD_DIR, odd));
     await adm('/api/admin/backups/' + ub.j.id + '/restore', 'POST', {});
     ok(fs.existsSync(path.join(process.env.UPLOAD_DIR, odd)), 'long Arabic file name restored');
+    const legacy = { format: 'sawa-backup', version: 1, created_at: new Date().toISOString(), settings: { bk_probe: '9' }, items: [{ id: 501, type: 'car', data: { name: { ar: 'سيارة JSON' }, published: true }, sort: 0 }] };
+    ub = await upl(Buffer.from('﻿' + JSON.stringify(legacy)));
+    ok(ub.r.status === 201, 'legacy JSON backup accepted');
+    await adm('/api/admin/backups/' + ub.j.id + '/restore', 'POST', {});
+    ok(db.prepare("SELECT value FROM settings WHERE key='bk_probe'").get().value === '"9"' && JSON.parse(db.prepare('SELECT data FROM items WHERE id=501').get().data).name.ar === 'سيارة JSON' && db.prepare('SELECT COUNT(*) c FROM items').get().c === 1, 'legacy JSON restore replaces items + settings');
+    ok((await call('/api/admin/me')).r.status === 200, 'session survives JSON restore');
+    ok((await upl(Buffer.from('{"format":"other"}'))).r.status === 422, 'foreign JSON rejected cleanly');
     ok((await upl(Buffer.from('hello world, not a backup'))).r.status === 422, 'garbage upload rejected cleanly');
     ok((await upl(require('zlib').gzipSync(Buffer.alloc(1024)))).r.status === 422, 'archive without database rejected cleanly');
     await adm('/api/auth/logout', 'POST', {});
