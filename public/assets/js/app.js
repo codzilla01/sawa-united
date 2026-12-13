@@ -409,13 +409,22 @@ function buildHeader() {
   tbtn.setAttribute('aria-label', t(document.documentElement.dataset.theme === 'light' ? 'theme.dark' : 'theme.light'));
   hdrEl = h('header', { class: 'hdr' }, h('div', { class: 'wrap' }, logo, navEl, tbtn, burger));
 }
+const SOCIAL_SVG = {
+  facebook: '<path d="M14 9h3V5.5h-3C11.8 5.5 10 7.3 10 9.5V11H8v3h2v6h3v-6h2.6l.4-3H13V9.4c0-.3.2-.4.5-.4Z"/>',
+  instagram: '<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17.3" cy="6.7" r="1.1"/>',
+  linkedin: '<rect x="3" y="9" width="4" height="12" /><circle cx="5" cy="4.5" r="2.3"/><path d="M10 9h4v2a4.6 4.6 0 0 1 4-2c3 0 4.5 1.9 4.5 5.5V21h-4v-5.8c0-1.6-.6-2.7-2-2.7-1.1 0-1.8.8-2.1 1.5-.1.3-.1.6-.1 1V21h-4Z"/>',
+  x: '<path d="M4 4l7 8.3L4.3 20H6l5.9-6.7 4.4 6.7H20l-7.4-8.8L19.3 4h-1.7l-5.4 6.2L8.1 4Z"/>',
+  youtube: '<rect x="2.5" y="6" width="19" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.2 9.3v5.4l4.8-2.7Z"/>',
+  tiktok: '<path d="M14 3h2.6c.3 1.8 1.5 3.2 3.4 3.5V9c-1.3 0-2.5-.4-3.4-1.1v6.7a4.9 4.9 0 1 1-4.9-4.9c.3 0 .6 0 .9.1v2.6a2.3 2.3 0 1 0 1.6 2.2V3Z"/>',
+};
+function socialIcon(k) { const s = h('span', { class: 'social-ic', 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 24 24">${SOCIAL_SVG[k] || ''}</svg>`; return s; }
 function buildFooter() {
   const socials = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['x', 'X'], ['youtube', 'YouTube'], ['tiktok', 'TikTok']].filter(([k]) => S['social_' + k]);
   footEl = h('footer', { class: 'ftr' }, h('div', { class: 'wrap' }, h('div', { class: 'cols' },
     h('div', null, h('img', { src: S.logo || '/assets/img/logo.png', alt: ml(S.company_name), height: 80, style: 'height:80px;width:auto;margin-bottom:12px' }), h('p', { style: 'color:var(--silver);margin:0 0 14px' }, ml(S.tagline)), waButton(t('msg.general', { company: ml(S.company_name) }))),
     h('div', null, h('h4', null, t('footer.sections')), h('ul', null, ['cars', 'realestate', 'grains', 'petroleum'].map(s => h('li', null, link(sectionPath(s), '', t('nav.' + s)))))),
-    h('div', null, h('h4', null, t('footer.about')), h('ul', null, ml(S.hq) ? h('li', null, `${t('footer.hq')}: ${ml(S.hq)}`) : null, S.phone ? h('li', null, `${t('footer.phone')}: `, h('a', { href: 'tel:' + S.phone.replace(/[^\d+]/g, ''), dir: 'ltr' }, S.phone)) : null, S.email ? h('li', null, h('a', { href: 'mailto:' + S.email }, S.email)) : null,
-      socials.length ? h('li', { style: 'margin-top:10px' }, h('b', null, t('footer.follow'))) : null, socials.map(([k, n]) => h('li', null, h('a', { href: S['social_' + k], target: '_blank', rel: 'noopener noreferrer' }, n)))))),
+    h('div', null, h('h4', null, t('footer.about')), h('ul', null, ml(S.hq) ? h('li', null, `${t('footer.hq')}: ${ml(S.hq)}`) : null, S.phone ? h('li', null, `${t('footer.phone')}: `, h('a', { href: 'tel:' + S.phone.replace(/[^\d+]/g, ''), dir: 'ltr' }, S.phone)) : null, S.email ? h('li', null, h('a', { href: 'mailto:' + S.email }, S.email)) : null),
+      socials.length ? h('div', { class: 'social-row' }, socials.map(([k, n]) => h('a', { href: S['social_' + k], target: '_blank', rel: 'noopener noreferrer', 'aria-label': n, class: 'social-btn' }, socialIcon(k)))) : null)),
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${ml(S.company_name)}. ${t('footer.rights')}`)));
 }
 async function callEnter(code) {

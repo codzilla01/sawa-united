@@ -146,6 +146,10 @@ ul.list{margin:8px 0;padding-inline-start:20px;color:var(--silver)}
 .ftr .cols{display:grid;gap:28px;grid-template-columns:2fr 1fr 1fr}@media(max-width:760px){.ftr .cols{grid-template-columns:1fr}}
 .ftr h4{margin:0 0 10px;color:var(--gt)}.ftr a:hover{color:var(--gt)}.ftr ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;color:var(--silver)}.ftr a{transition:color .2s}
 .ftr .copy{border-top:1px solid var(--line);margin-top:26px;padding-top:16px;color:var(--mute);font-size:.85rem}
+.social-row{display:flex;gap:10px;margin-top:14px}
+.social-btn{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--silver);transition:transform .2s var(--ease),color .2s,border-color .2s,background .2s}
+.social-btn:hover{color:var(--ink);background:linear-gradient(135deg,var(--g1),var(--g3));border-color:transparent;transform:translateY(-2px)}
+.social-ic svg{width:19px;height:19px;fill:currentColor}
 
 /* login modal */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(3px);z-index:90;display:flex;align-items:center;justify-content:center;padding:20px;animation:fade .2s both}
