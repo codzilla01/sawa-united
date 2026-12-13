@@ -350,6 +350,7 @@ route('POST', /^\/api\/admin\/password$/, async (req, res, ctx) => {
 // backups
 route('GET', /^\/api\/admin\/backups$/, (req, res) => json(req, res, 200, { busy: backups.busy, list: backups.list() }), { admin: true });
 route('POST', /^\/api\/admin\/backups$/, async (req, res) => json(req, res, 201, await backups.create('manual')), { admin: true });
+route('POST', /^\/api\/admin\/backups\/upload$/, async (req, res) => json(req, res, 201, await backups.importUpload(req, 2 * 1024 * 1024 * 1024)), { admin: true });
 route('DELETE', /^\/api\/admin\/backups\/([\w-]+)$/, async (req, res, { params }) => { await backups.remove(params[0]); json(req, res, 200, { ok: true }); }, { admin: true });
 route('POST', /^\/api\/admin\/backups\/([\w-]+)\/restore$/, async (req, res, { params }) => json(req, res, 200, await backups.restore(params[0])), { admin: true });
 route('GET', /^\/api\/admin\/backups\/([\w-]+)\/download$/, async (req, res, { params, query }) => {

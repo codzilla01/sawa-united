@@ -332,7 +332,7 @@ function twofaCard() {
 /* ---------- backups ---------- */
 async function backupView(main) {
   const size = b => b > 1 << 30 ? (b / (1 << 30)).toFixed(2) + ' GB' : b > 1 << 20 ? (b / (1 << 20)).toFixed(1) + ' MB' : Math.ceil(b / 1024) + ' KB';
-  const REASON = { manual: 'يدوية', auto: 'تلقائية', 'pre-restore': 'قبل الاستعادة' };
+  const REASON = { manual: 'يدوية', auto: 'تلقائية', 'pre-restore': 'قبل الاستعادة', uploaded: 'مرفوعة' };
   const body = h('div');
   const load = async () => {
     const d = await api('/api/admin/backups');
@@ -347,9 +347,24 @@ async function backupView(main) {
       : h('p', { class: 'muted' }, 'لا توجد نسخ احتياطية بعد.'));
   };
   const btn = h('button', { class: 'btn gold', onclick: async () => { btn.disabled = true; btn.textContent = 'جارٍ إنشاء النسخة...'; try { const r = await api('/api/admin/backups', 'POST', {}); toast('تم إنشاء النسخة في ' + (r.ms / 1000).toFixed(1) + ' ث'); await load(); } catch { toast('فشل إنشاء النسخة', true); } btn.disabled = false; btn.textContent = 'إنشاء نسخة الآن'; } }, 'إنشاء نسخة الآن');
+  const ERRS = { 'unsupported file': 'نوع الملف غير مدعوم. ارفع ملف .tar.gz من «تنزيل كامل» أو ملف sawa.db', 'no database in archive': 'الملف المضغوط لا يحتوي على قاعدة بيانات', 'invalid database': 'قاعدة البيانات في الملف تالفة أو ليست لهذا الموقع', 'too large': 'الملف أكبر من 2GB' };
+  const file = h('input', { type: 'file', accept: '.gz,.tgz,.db,application/gzip', hidden: true, onchange: async () => {
+    const f = file.files[0]; file.value = ''; if (!f) return;
+    upBtn.disabled = true; upBtn.textContent = 'جارٍ الرفع...';
+    try {
+      const r = await fetch('/api/admin/backups/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/octet-stream' }, body: f });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(ERRS[d.error] || ('تعذر رفع النسخة: ' + (d.error || r.status)));
+      await load();
+      if (confirm('تم رفع النسخة (' + d.uploads + ' ملف). استعادتها الآن؟ (تُحفظ نسخة من المحتوى الحالي أولاً)')) { const x = await api('/api/admin/backups/' + d.id + '/restore', 'POST', {}); toast('تمت الاستعادة ✓ (' + x.restoredUploads + ' ملف)'); await load(); }
+      else toast('تم رفع النسخة ✓');
+    } catch (e) { toast(e.message, true); }
+    upBtn.disabled = false; upBtn.textContent = 'رفع نسخة احتياطية';
+  } });
+  const upBtn = h('button', { class: 'btn', onclick: () => file.click() }, 'رفع نسخة احتياطية');
   main.replaceChildren(h('h2', null, 'النسخ الاحتياطي'),
     h('p', { class: 'muted' }, 'تُنشأ نسخة تلقائية كل 24 ساعة وتُحفظ آخر 14 نسخة. النسخ سريع: الصور والفيديو تُحفظ مرة واحدة فقط، وكل نسخة جديدة تضيف الملفات الجديدة فقط. الاستعادة لا تغيّر حساب الدخول.'),
-    h('div', { class: 'row', style: 'margin-bottom:14px' }, btn), body);
+    h('div', { class: 'row', style: 'margin-bottom:14px' }, btn, upBtn, file), body);
   await load();
 }
 

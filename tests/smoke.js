@@ -119,6 +119,27 @@ server.listen(0, async () => {
     ok((await call('/api/admin/me')).r.status === 200, 'session survives restore');
     ok((await adm('/api/admin/backups')).j.list.some(b => b.reason === 'pre-restore'), 'pre-restore safety backup made');
     ok((await adm('/api/admin/backups/..%2F..%2Fx/download')).r.status === 404, 'backup id path traversal rejected');
+    // upload a backup file (the downloaded .tar.gz), then restore it
+    db.prepare("UPDATE settings SET value='3' WHERE key='bk_probe'").run();
+    const upl = (body) => call('/api/admin/backups/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/octet-stream' }, body });
+    const gzBody = require('zlib').gzipSync(tarb);
+    let ub = await upl(gzBody);
+    ok(ub.r.status === 201 && ub.j.reason === 'uploaded' && ub.j.uploads >= 1, 'uploaded .tar.gz backup accepted');
+    const rs2 = await adm('/api/admin/backups/' + ub.j.id + '/restore', 'POST', {});
+    ok(rs2.r.status === 200 && db.prepare("SELECT value FROM settings WHERE key='bk_probe'").get().value === '1', 'restore from uploaded backup works');
+    ub = await upl(tarb.subarray(512, 512 + tarb.readUInt32BE(0) * 0 + Number.parseInt(tarb.subarray(124, 135).toString(), 8)));
+    ok(ub.r.status === 201 && ub.j.uploads === 0, 'raw sawa.db upload accepted');
+    const odd = 'صورة عربية بمسافات ' + 'و'.repeat(60) + ' (1).png';
+    fs.writeFileSync(path.join(process.env.UPLOAD_DIR, odd), png);
+    const bk3 = await adm('/api/admin/backups', 'POST', {});
+    const tgz3 = Buffer.from(await (await call('/api/admin/backups/' + bk3.j.id + '/download')).r.arrayBuffer());
+    ub = await upl(tgz3);
+    ok(ub.r.status === 201 && ub.j.uploads === bk3.j.uploads, 'round trip keeps every file (Arabic, spaces, long names)');
+    fs.rmSync(path.join(process.env.UPLOAD_DIR, odd));
+    await adm('/api/admin/backups/' + ub.j.id + '/restore', 'POST', {});
+    ok(fs.existsSync(path.join(process.env.UPLOAD_DIR, odd)), 'long Arabic file name restored');
+    ok((await upl(Buffer.from('hello world, not a backup'))).r.status === 422, 'garbage upload rejected cleanly');
+    ok((await upl(require('zlib').gzipSync(Buffer.alloc(1024)))).r.status === 422, 'archive without database rejected cleanly');
     await adm('/api/auth/logout', 'POST', {});
     ok((await call('/api/admin/me')).r.status === 401, 'logout invalidates session');
     // single session: after logout another admin can enter; idle sessions expire
