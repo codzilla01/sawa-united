@@ -32,6 +32,43 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   fdb.close();
 })();
 
+// 2FA at entry: once enabled, holding the logo alone is no longer enough.
+(() => {
+  const { openDb } = require('../lib/db');
+  const { createAuth } = require('../lib/auth');
+  const totp = require('../lib/totp');
+  const tmp3 = fs.mkdtempSync(path.join(os.tmpdir(), 'sawa-2fa-'));
+  const gdb = openDb(path.join(tmp3, 't.db'));
+  const auth = createAuth(gdb);
+  const e1 = auth.enter();
+  const userId = gdb.prepare('SELECT id FROM users LIMIT 1').get().id;
+  auth.setInitialPassword(userId, 'a-fine-password-123');
+  const setup = auth.twofa.setup(userId, 'a-fine-password-123');
+  ok(!!setup.secret, '2FA setup returns a secret');
+  const step0 = Math.floor(Date.now() / 1000 / 30); // the same 30s step enable() will compute via its own Date.now()
+  const en = auth.twofa.enable(userId, totp.hotp(setup.secret, step0));
+  ok(Array.isArray(en.codes) && en.codes.length === 8, '2FA enable returns 8 one-time recovery codes');
+  auth.logout(e1.token);
+
+  ok(auth.enter().error === 'need_code', 'entry without a code is refused once 2FA is enabled');
+  ok(auth.enter('000000', '1.2.3.4').error === 'bad_code', 'entry with a wrong code is refused');
+  // step0 was just consumed by enable() (anti-replay); the next step is still unused
+  const r2 = auth.enter(totp.hotp(setup.secret, step0 + 1), '1.2.3.4');
+  ok(!!r2.token, 'entry with the correct app code succeeds');
+  ok(auth.session(r2.token) && auth.session(r2.token).mustSetPassword === false, 'the resulting session is a normal session');
+  auth.logout(r2.token);
+
+  const rc = en.codes[0];
+  const r3 = auth.enter(rc, '1.2.3.4');
+  ok(!!r3.token, 'a recovery code also works in place of the app code');
+  auth.logout(r3.token);
+  ok(auth.enter(rc, '1.2.3.4').error === 'bad_code', 'that same recovery code is refused the second time (one-time use)');
+
+  for (let i = 0; i < 6; i++) auth.enter('000000', '1.2.3.4');
+  ok(auth.enter('000000', '1.2.3.4').error === 'locked', 'repeated bad codes from one ip lock entry out for a while');
+  gdb.close();
+})();
+
 server.listen(0, async () => {
   const B = 'http://127.0.0.1:' + server.address().port; let cookie = '', csrf = '';
   const call = async (p, o = {}) => { const r = await fetch(B + p, { redirect: 'manual', ...o, headers: { Cookie: cookie, ...(o.headers || {}) } }); let j = null; try { j = await r.clone().json(); } catch {} return { r, j }; };

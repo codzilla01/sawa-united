@@ -5,6 +5,12 @@ const SLUGS = { cars: 'cars', realestate: 'real-estate', grains: 'grains', petro
 const SEC_BY_SLUG = Object.fromEntries(Object.entries(SLUGS).map(([k, v]) => [v, k]));
 const ITEM_TYPE = { cars: 'car', realestate: 'property', grains: 'product', petroleum: 'petservice' };
 const BUSY_TXT = { ar: 'يوجد مسؤول آخر داخل الإدارة حالياً. حاول لاحقاً.', en: 'Another admin is currently signed in. Try again later.', fr: 'Un autre administrateur est connecté. Réessayez plus tard.' };
+const LOCKED_TXT = { ar: 'محاولات كثيرة جداً. حاول بعد قليل.', en: 'Too many attempts. Try again shortly.', fr: 'Trop de tentatives. Réessayez bientôt.' };
+const CODE_TITLE_TXT = { ar: 'التحقق بخطوتين', en: 'Two-factor verification', fr: 'Vérification en deux étapes' };
+const CODE_PH_TXT = { ar: 'رمز التطبيق أو رمز استرداد', en: 'App code or a recovery code', fr: 'Code de l’appli ou code de récupération' };
+const BAD_CODE_TXT = { ar: 'رمز غير صحيح', en: 'Incorrect code', fr: 'Code incorrect' };
+const CONFIRM_TXT = { ar: 'تأكيد', en: 'Confirm', fr: 'Confirmer' };
+const CANCEL_TXT = { ar: 'إلغاء', en: 'Cancel', fr: 'Annuler' };
 const ICONS = {
   wa: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16.04 3C9.4 3 4 8.4 4 15.03c0 2.12.55 4.18 1.6 6L4 28l7.17-1.88a12 12 0 0 0 4.87 1.02h.01C22.68 27.14 28 21.74 28 15.1A12.03 12.03 0 0 0 16.04 3zm0 21.9h-.01a9.97 9.97 0 0 1-5.08-1.39l-.36-.22-3.78.99 1.01-3.69-.24-.38a9.96 9.96 0 0 1-1.53-5.3c0-5.5 4.48-9.98 10-9.98 2.67 0 5.18 1.04 7.06 2.93a9.9 9.9 0 0 1 2.92 7.06c0 5.5-4.48 9.98-9.99 9.98zm5.47-7.47c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.27-.47-2.42-1.49-.9-.8-1.5-1.78-1.67-2.08-.17-.3-.02-.46.13-.61.14-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.23 1.36.2 1.87.12.57-.08 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.07-.13-.27-.2-.57-.35z"/></svg>',
   cars: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 30v-6l5-9h22l6 9h3v6z"/><circle cx="14" cy="32" r="4" fill="#0b0b0c"/><circle cx="34" cy="32" r="4" fill="#0b0b0c"/><path d="M12 24h24"/></svg>',
@@ -398,10 +404,43 @@ function buildFooter() {
       socials.length ? h('li', { style: 'margin-top:10px' }, h('b', null, t('footer.follow'))) : null, socials.map(([k, n]) => h('li', null, h('a', { href: S['social_' + k], target: '_blank', rel: 'noopener noreferrer' }, n)))))),
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${ml(S.company_name)}. ${t('footer.rights')}`)));
 }
+async function callEnter(code) {
+  const r = await fetch('/api/auth/enter', { method: 'POST', headers: { 'X-Requested-With': 'sawa', 'Content-Type': 'application/json' }, body: JSON.stringify(code ? { code } : {}) });
+  let j = null; try { j = await r.clone().json(); } catch {}
+  return { ok: r.ok, status: r.status, error: j && j.error };
+}
+function twofaModal() {
+  const input = h('input', { type: 'text', autocomplete: 'one-time-code', maxlength: 11, placeholder: '••••••', style: 'text-align:center;letter-spacing:.3em;font-size:1.3rem' });
+  const err = h('div', { class: 'err' });
+  const close = () => overlay.remove();
+  const submit = async e => {
+    e.preventDefault();
+    const code = input.value.trim();
+    if (!code) return;
+    const r = await callEnter(code);
+    if (r.ok) { location.href = '/admin'; return; }
+    if (r.status === 429) { err.textContent = LOCKED_TXT[lang]; return; }
+    if (r.status === 409) { close(); alert(BUSY_TXT[lang]); return; }
+    err.textContent = BAD_CODE_TXT[lang]; input.value = ''; input.focus();
+  };
+  const overlay = h('div', { class: 'modal', onclick: e => { if (e.target === overlay) close(); } },
+    h('form', { onsubmit: submit },
+      h('h3', null, CODE_TITLE_TXT[lang]),
+      input,
+      h('p', { style: 'margin:0;color:var(--silver);font-size:.85rem' }, CODE_PH_TXT[lang]),
+      err,
+      h('div', { style: 'display:flex;gap:10px' },
+        h('button', { type: 'submit', class: 'btn btn-gold', style: 'flex:1' }, CONFIRM_TXT[lang]),
+        h('button', { type: 'button', class: 'btn btn-line', style: 'flex:1', onclick: close }, CANCEL_TXT[lang]))));
+  document.body.appendChild(overlay);
+  input.focus();
+}
 async function enterAdmin() {
   try {
-    const r = await fetch('/api/auth/enter', { method: 'POST', headers: { 'X-Requested-With': 'sawa' } });
+    const r = await callEnter();
     if (r.ok) { location.href = '/admin'; return; }
+    if (r.status === 401 && r.error === 'need_code') return twofaModal();
+    if (r.status === 429) return alert(LOCKED_TXT[lang]);
     alert(r.status === 409 ? BUSY_TXT[lang] : 'Error');
   } catch { alert('Error'); }
 }
