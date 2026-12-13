@@ -368,10 +368,33 @@ async function backupView(main) {
   await load();
 }
 
+/* ---------- first login: force setting a real password (the auto-created account has none anyone knows) ---------- */
+function forceSetPasswordView() {
+  const nw = h('input', { type: 'password', autocomplete: 'new-password' }), cf = h('input', { type: 'password', autocomplete: 'new-password' });
+  const box = h('div', { class: 'errs', hidden: true });
+  const fail = t => { box.hidden = false; box.textContent = t; };
+  const submit = async () => {
+    if (nw.value.length < 12) return fail('كلمة المرور يجب أن تكون 12 حرفاً على الأقل');
+    if (nw.value !== cf.value) return fail('كلمتا المرور غير متطابقتين');
+    try { await api('/api/admin/password/initial', 'POST', { next: nw.value }); me.mustSetPassword = false; toast('تم تعيين كلمة المرور ✓'); render(); }
+    catch { fail('تعذر حفظ كلمة المرور، حاول مرة أخرى'); }
+  };
+  $('#app').replaceChildren(h('div', { class: 'shell', style: 'display:flex;align-items:center;justify-content:center;min-height:100vh' },
+    h('div', { class: 'card form', style: 'max-width:420px;width:100%' },
+      h('img', { src: '/assets/img/logo.png', alt: 'SAWA UNITED', style: 'display:block;margin:0 auto 18px;max-width:120px' }),
+      h('h2', { style: 'margin-top:0;text-align:center' }, 'أول دخول: عيّن كلمة مرور'),
+      h('p', { class: 'muted' }, 'هذا الحساب أُنشئ بلا كلمة مرور معروفة. عيّن كلمة مرور الآن؛ ستُستخدم لاحقاً عند تغيير كلمة المرور أو تفعيل التحقق بخطوتين (الدخول نفسه يبقى بالضغط المطوّل على الشعار).'),
+      box,
+      h('label', { class: 'f' }, 'كلمة المرور الجديدة (12 حرفاً على الأقل)', nw),
+      h('label', { class: 'f' }, 'تأكيد كلمة المرور', cf),
+      h('div', null, h('button', { class: 'btn gold', style: 'width:100%', onclick: submit }, 'حفظ ومتابعة')))));
+};
+
 /* ---------- shell ---------- */
 const NAV = [['dashboard', 'الإحصائيات'], ['car', null], ['blocked', null], ['|'], ['property', null], ['|'], ['category', null], ['product', null], ['route', null], ['|'], ['petservice', null], ['|'], ['import', 'استيراد من Excel'], ['settings', 'المحتوى والإعدادات'], ['translations', 'الترجمات'], ['backup', 'النسخ الاحتياطي'], ['account', 'الحساب']];
 function go(v) { view = v; render(); }
 function render() {
+  if (me.mustSetPassword) return forceSetPasswordView();
   const side = h('aside', { class: 'side', id: 'side' }, h('img', { src: '/assets/img/logo.png', alt: 'SAWA UNITED' }),
     NAV.map(([k, l]) => k === '|' ? h('hr') : h('button', { class: 'nav' + (view === k ? ' on' : ''), onclick: () => { side.classList.remove('open'); go(k); } }, l || schema.entities[k].plural)), h('hr'),
     h('a', { class: 'nav', href: '/ar/', target: '_blank', style: 'display:block;padding:10px 12px;color:var(--silver)' }, 'عرض الموقع ↗'),

@@ -240,7 +240,7 @@ route('POST', /^\/api\/auth\/logout$/, (req, res, ctx) => {
 }, { admin: true });
 
 // admin API
-route('GET', /^\/api\/admin\/me$/, (req, res, ctx) => json(req, res, 200, { username: ctx.user.username, role: ctx.user.role, csrf: ctx.user.csrf }), { admin: true });
+route('GET', /^\/api\/admin\/me$/, (req, res, ctx) => json(req, res, 200, { username: ctx.user.username, role: ctx.user.role, csrf: ctx.user.csrf, mustSetPassword: ctx.user.mustSetPassword }), { admin: true });
 route('GET', /^\/api\/admin\/schema$/, (req, res) => json(req, res, 200, { entities: ENTITIES, settings: SETTINGS_FIELDS }), { admin: true });
 route('GET', /^\/api\/admin\/items$/, (req, res, { query }) => {
   const t = query.get('type'); if (!ENTITIES[t]) return fail(req, res, 400, 'bad type');
@@ -342,6 +342,14 @@ route('POST', /^\/api\/admin\/password$/, async (req, res, ctx) => {
   const b = await readJson(req, 4096);
   if (typeof b.next !== 'string' || b.next.length < 12) return fail(req, res, 422, 'weak');
   const err = auth.changePassword(ctx.user.userId, ctx.token, b.current, b.next);
+  if (err) return fail(req, res, 403, err);
+  json(req, res, 200, { ok: true });
+}, { admin: true });
+// First login only: no current password exists yet to confirm, so this sets one without it.
+route('POST', /^\/api\/admin\/password\/initial$/, async (req, res, ctx) => {
+  const b = await readJson(req, 4096);
+  if (typeof b.next !== 'string' || b.next.length < 12) return fail(req, res, 422, 'weak');
+  const err = auth.setInitialPassword(ctx.user.userId, b.next);
   if (err) return fail(req, res, 403, err);
   json(req, res, 200, { ok: true });
 }, { admin: true });

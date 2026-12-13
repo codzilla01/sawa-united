@@ -7,6 +7,31 @@ const { server, db } = require('../server');
 const { hashPassword } = require('../lib/auth');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 
+// First-login password setup: isolated from the main run, against its own fresh (no-user) database.
+(() => {
+  const { openDb } = require('../lib/db');
+  const { createAuth } = require('../lib/auth');
+  const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sawa-fl-'));
+  const fdb = openDb(path.join(tmp2, 't.db'));
+  const auth = createAuth(fdb);
+  const enter1 = auth.enter();
+  ok(!!enter1.token, 'first-ever entry auto-creates the admin account');
+  const userId = fdb.prepare('SELECT id FROM users LIMIT 1').get().id;
+  let s = auth.session(enter1.token);
+  ok(s.mustSetPassword === true, 'freshly auto-created account must set a password');
+  // length is enforced by the HTTP route (tested below via /api/admin/password/initial), not this lib function
+  ok(auth.setInitialPassword(userId, 'a-fine-password-123') === null, 'setInitialPassword accepts a 12+ char password');
+  s = auth.session(enter1.token);
+  ok(s.mustSetPassword === false, 'flag cleared immediately after setting it');
+  ok(auth.setInitialPassword(userId, 'another-password-456') === 'not_required', 'setInitialPassword refuses once already set (cannot reset this way)');
+  auth.logout(enter1.token);
+  const enter2 = auth.enter();
+  s = auth.session(enter2.token);
+  ok(s.mustSetPassword === false, 'later logins never show the prompt again');
+  ok(auth.changePassword(userId, enter2.token, 'a-fine-password-123', 'yet-another-password-789') === null, 'the password set at first login is the real, usable password');
+  fdb.close();
+})();
+
 server.listen(0, async () => {
   const B = 'http://127.0.0.1:' + server.address().port; let cookie = '', csrf = '';
   const call = async (p, o = {}) => { const r = await fetch(B + p, { redirect: 'manual', ...o, headers: { Cookie: cookie, ...(o.headers || {}) } }); let j = null; try { j = await r.clone().json(); } catch {} return { r, j }; };
@@ -33,6 +58,13 @@ server.listen(0, async () => {
     csrf = (await call('/api/admin/me')).j.csrf; ok(!!csrf, 'session + csrf');
     ok((await call('/api/admin/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).r.status === 403, 'CSRF enforced');
     ok((await call('/admin')).r.status === 200, '/admin served with session');
+    // first-login password route (the 'tester' row, inserted above, defaults to must_set_password=1)
+    ok((await call('/api/admin/me')).j.mustSetPassword === true, '/api/admin/me reports the flag for this pre-existing row too');
+    ok((await adm('/api/admin/password/initial', 'POST', { next: 'too-short' })).r.status === 422, 'initial password rejects under 12 chars');
+    ok((await adm('/api/admin/password/initial', 'POST', { next: 'fine-initial-password-1' })).r.status === 200, 'initial password accepted');
+    ok((await call('/api/admin/me')).j.mustSetPassword === false, 'flag cleared after setting it');
+    ok((await adm('/api/admin/password/initial', 'POST', { next: 'another-fine-password-2' })).r.status === 403, 'initial-password route refuses once already set');
+    ok((await adm('/api/admin/password', 'POST', { current: 'fine-initial-password-1', next: 'changed-afterwards-pw-3' })).r.status === 200, 'the password set via /initial is a real, usable password');
     // upload
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
     let up = await call('/api/admin/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: png });
