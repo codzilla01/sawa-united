@@ -12,6 +12,6 @@
 8. Open `https://your-domain/ar/`; long-press the logo for 2 seconds to sign in.
 
 Check: the login cookie must be sent only over HTTPS (`COOKIE_SECURE=true`), and `TRUST_PROXY=true` is only correct behind Caddy/nginx.
-Back up `data/` and `uploads/` regularly (copy the folders while the site is stopped, or use `sqlite3 data/sawa.db ".backup file"`).
+Backups: the admin dashboard → «النسخ الاحتياطي» creates, downloads (.tar.gz) and restores backups. An automatic backup runs every 24h and the last 14 are kept (`BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP`, `BACKUP_DIR`, default `data/backups`; set `BACKUP_INTERVAL_HOURS=0` to disable). Uploads are stored once and shared between backups, so each new backup is fast. Download a full backup now and then and keep it off the server.
 
 Managed hosting (Render, Railway, Fly.io...): start command `node server.js`, set the same variables as `env.production`, and mount a persistent disk for `data/` and `uploads/` — without one, content is lost on every restart.

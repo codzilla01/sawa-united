@@ -10,6 +10,7 @@ const { openDb, getSettings } = require('./lib/db');
 const { createAuth } = require('./lib/auth');
 const { ENTITIES, SETTINGS_FIELDS, clean } = require('./lib/schema');
 const importer = require('./lib/importer');
+const { createBackups } = require('./lib/backup');
 
 const PORT = Number(process.env.PORT || 3000);
 const SITE_URL = (process.env.SITE_URL || '').replace(/\/$/, '');
@@ -25,6 +26,9 @@ const PUBLIC_TYPES = ['car', 'property', 'category', 'product', 'route', 'petser
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const db = openDb(process.env.DB_PATH || path.join(ROOT, 'data', 'sawa.db'));
 const auth = createAuth(db);
+const DB_FILE = path.resolve(process.env.DB_PATH || path.join(ROOT, 'data', 'sawa.db'));
+const backups = createBackups(db, { dir: path.resolve(process.env.BACKUP_DIR || path.join(path.dirname(DB_FILE), 'backups')), uploadDir: UPLOAD_DIR, keep: Number(process.env.BACKUP_KEEP || 14), intervalHours: Number(process.env.BACKUP_INTERVAL_HOURS ?? 24) });
+if (!process.env.SAWA_NO_LISTEN) backups.schedule();
 
 /* ---------- helpers ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.webm': 'video/webm', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
@@ -340,6 +344,19 @@ route('POST', /^\/api\/admin\/password$/, async (req, res, ctx) => {
   const err = auth.changePassword(ctx.user.userId, ctx.token, b.current, b.next);
   if (err) return fail(req, res, 403, err);
   json(req, res, 200, { ok: true });
+}, { admin: true });
+
+
+// backups
+route('GET', /^\/api\/admin\/backups$/, (req, res) => json(req, res, 200, { busy: backups.busy, list: backups.list() }), { admin: true });
+route('POST', /^\/api\/admin\/backups$/, async (req, res) => json(req, res, 201, await backups.create('manual')), { admin: true });
+route('DELETE', /^\/api\/admin\/backups\/([\w-]+)$/, async (req, res, { params }) => { await backups.remove(params[0]); json(req, res, 200, { ok: true }); }, { admin: true });
+route('POST', /^\/api\/admin\/backups\/([\w-]+)\/restore$/, async (req, res, { params }) => json(req, res, 200, await backups.restore(params[0])), { admin: true });
+route('GET', /^\/api\/admin\/backups\/([\w-]+)\/download$/, async (req, res, { params, query }) => {
+  const id = params[0]; if (!backups.list().some(b => b.id === id)) return fail(req, res, 404, 'not found');
+  const full = query.get('full') !== '0';
+  res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/gzip', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="sawa-backup-${id}${full ? '' : '-db'}.tar.gz"` });
+  await backups.stream(id, res, { full });
 }, { admin: true });
 
 // two-factor authentication (TOTP)

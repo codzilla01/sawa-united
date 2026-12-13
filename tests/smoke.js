@@ -103,6 +103,22 @@ server.listen(0, async () => {
     ok((await call('/api/admin/import/parse?type=car', { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: Buffer.from('PKgarbage') })).r.status === 422, 'corrupt file rejected cleanly');
     // delete + logout
     ok((await adm('/api/admin/items/' + id, 'DELETE')).r.status === 200 && (await call('/api/public/items/' + id)).r.status === 404, 'delete car');
+    // backups: create, incremental uploads, download, restore
+    db.prepare("INSERT INTO settings(key,value) VALUES('bk_probe','1') ON CONFLICT(key) DO UPDATE SET value='1'").run();
+    let bk = await adm('/api/admin/backups', 'POST', {});
+    ok(bk.r.status === 201 && bk.j.uploads >= 1 && bk.j.dbSize > 0, 'backup created with DB + uploads');
+    const bk2 = await adm('/api/admin/backups', 'POST', {});
+    ok(bk2.r.status === 201 && bk2.j.newBytes === 0, 'second backup is incremental (no re-copy)');
+    const dl = await call('/api/admin/backups/' + bk.j.id + '/download');
+    const tarb = require('zlib').gunzipSync(Buffer.from(await dl.r.arrayBuffer()));
+    ok(dl.r.status === 200 && tarb.subarray(0, 12).toString() === 'data/sawa.db' && tarb.toString('latin1').includes('uploads/'), 'download is a valid tar.gz');
+    db.prepare("UPDATE settings SET value='2' WHERE key='bk_probe'").run();
+    fs.rmSync(path.join(process.env.UPLOAD_DIR, up.j.url.slice(9)));
+    const rs = await adm('/api/admin/backups/' + bk.j.id + '/restore', 'POST', {});
+    ok(rs.r.status === 200 && db.prepare("SELECT value FROM settings WHERE key='bk_probe'").get().value === '1' && rs.j.restoredUploads === 1, 'restore brings back data and files');
+    ok((await call('/api/admin/me')).r.status === 200, 'session survives restore');
+    ok((await adm('/api/admin/backups')).j.list.some(b => b.reason === 'pre-restore'), 'pre-restore safety backup made');
+    ok((await adm('/api/admin/backups/..%2F..%2Fx/download')).r.status === 404, 'backup id path traversal rejected');
     await adm('/api/auth/logout', 'POST', {});
     ok((await call('/api/admin/me')).r.status === 401, 'logout invalidates session');
     // single session: after logout another admin can enter; idle sessions expire

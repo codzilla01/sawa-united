@@ -329,8 +329,32 @@ function twofaCard() {
   return card;
 }
 
+/* ---------- backups ---------- */
+async function backupView(main) {
+  const size = b => b > 1 << 30 ? (b / (1 << 30)).toFixed(2) + ' GB' : b > 1 << 20 ? (b / (1 << 20)).toFixed(1) + ' MB' : Math.ceil(b / 1024) + ' KB';
+  const REASON = { manual: 'يدوية', auto: 'تلقائية', 'pre-restore': 'قبل الاستعادة' };
+  const body = h('div');
+  const load = async () => {
+    const d = await api('/api/admin/backups');
+    body.replaceChildren(d.list.length ? h('div', { class: 'tblw' }, h('table', { class: 'tbl' },
+      h('thead', null, h('tr', null, h('th', null, 'التاريخ'), h('th', null, 'النوع'), h('th', null, 'قاعدة البيانات'), h('th', null, 'الملفات'), h('th', null, 'المدة'), h('th'))),
+      h('tbody', null, d.list.map(b => h('tr', null, h('td', { dir: 'ltr' }, new Date(b.created).toLocaleString('ar-EG')), h('td', null, REASON[b.reason] || b.reason), h('td', null, size(b.dbSize)), h('td', null, b.uploads + ' (' + size(b.uploadsSize) + ')'), h('td', null, (b.ms / 1000).toFixed(1) + ' ث'),
+        h('td', { class: 'row' },
+          h('a', { class: 'btn', href: '/api/admin/backups/' + b.id + '/download' }, 'تنزيل كامل'),
+          h('a', { class: 'btn', href: '/api/admin/backups/' + b.id + '/download?full=0' }, 'البيانات فقط'),
+          h('button', { class: 'btn gold', onclick: async e => { if (!confirm('استعادة هذه النسخة؟ سيُستبدل المحتوى الحالي (تُحفظ نسخة منه تلقائياً قبل الاستعادة).')) return; e.target.disabled = true; try { const r = await api('/api/admin/backups/' + b.id + '/restore', 'POST', {}); toast('تمت الاستعادة ✓ (' + r.restoredUploads + ' ملف)'); load(); } catch { toast('فشلت الاستعادة', true); e.target.disabled = false; } } }, 'استعادة'),
+          h('button', { class: 'btn', onclick: async () => { if (!confirm('حذف هذه النسخة نهائياً؟')) return; try { await api('/api/admin/backups/' + b.id, 'DELETE'); load(); } catch { toast('تعذر الحذف', true); } } }, 'حذف')))))))
+      : h('p', { class: 'muted' }, 'لا توجد نسخ احتياطية بعد.'));
+  };
+  const btn = h('button', { class: 'btn gold', onclick: async () => { btn.disabled = true; btn.textContent = 'جارٍ إنشاء النسخة...'; try { const r = await api('/api/admin/backups', 'POST', {}); toast('تم إنشاء النسخة في ' + (r.ms / 1000).toFixed(1) + ' ث'); await load(); } catch { toast('فشل إنشاء النسخة', true); } btn.disabled = false; btn.textContent = 'إنشاء نسخة الآن'; } }, 'إنشاء نسخة الآن');
+  main.replaceChildren(h('h2', null, 'النسخ الاحتياطي'),
+    h('p', { class: 'muted' }, 'تُنشأ نسخة تلقائية كل 24 ساعة وتُحفظ آخر 14 نسخة. النسخ سريع: الصور والفيديو تُحفظ مرة واحدة فقط، وكل نسخة جديدة تضيف الملفات الجديدة فقط. الاستعادة لا تغيّر حساب الدخول.'),
+    h('div', { class: 'row', style: 'margin-bottom:14px' }, btn), body);
+  await load();
+}
+
 /* ---------- shell ---------- */
-const NAV = [['dashboard', 'الإحصائيات'], ['car', null], ['blocked', null], ['|'], ['property', null], ['|'], ['category', null], ['product', null], ['route', null], ['|'], ['petservice', null], ['|'], ['import', 'استيراد من Excel'], ['settings', 'المحتوى والإعدادات'], ['translations', 'الترجمات'], ['account', 'الحساب']];
+const NAV = [['dashboard', 'الإحصائيات'], ['car', null], ['blocked', null], ['|'], ['property', null], ['|'], ['category', null], ['product', null], ['route', null], ['|'], ['petservice', null], ['|'], ['import', 'استيراد من Excel'], ['settings', 'المحتوى والإعدادات'], ['translations', 'الترجمات'], ['backup', 'النسخ الاحتياطي'], ['account', 'الحساب']];
 function go(v) { view = v; render(); }
 function render() {
   const side = h('aside', { class: 'side', id: 'side' }, h('img', { src: '/assets/img/logo.png', alt: 'SAWA UNITED' }),
@@ -339,7 +363,7 @@ function render() {
     h('button', { class: 'nav', onclick: async () => { try { await api('/api/auth/logout', 'POST', {}); } catch {} location.href = '/'; } }, 'تسجيل الخروج'));
   const main = h('main');
   $('#app').replaceChildren(h('div', { class: 'top' }, h('b', null, 'SAWA UNITED'), h('button', { class: 'btn', onclick: () => side.classList.toggle('open') }, '☰')), h('div', { class: 'shell' }, side, main));
-  Promise.resolve().then(() => view === 'dashboard' ? dashboardView(main) : view === 'settings' ? settingsView(main) : view === 'import' ? importView(main) : view === 'translations' ? translationsView(main) : view === 'account' ? accountView(main) : entityView(view, main))
+  Promise.resolve().then(() => view === 'dashboard' ? dashboardView(main) : view === 'settings' ? settingsView(main) : view === 'import' ? importView(main) : view === 'translations' ? translationsView(main) : view === 'account' ? accountView(main) : view === 'backup' ? backupView(main) : entityView(view, main))
     .catch(e => { if (e.message !== 'unauthorized') main.replaceChildren(h('p', { class: 'errs' }, 'حدث خطأ: ' + e.message)); });
 }
 (async () => {
