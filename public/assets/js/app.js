@@ -96,6 +96,11 @@ function setMeta(title, desc) {
 }
 const state = (kind) => kind === 'loading' ? h('div', { class: 'state' }, h('div', { class: 'spin' }), t('common.loading')) : h('div', { class: 'state' }, t(kind === 'error' ? 'common.error' : 'common.empty'));
 function ph(sec) { return h('div', { class: 'ph' }, icon(sec)); }
+// A file the DB still points to can be missing on disk (e.g. after a data restore with no binaries) — fall back to the placeholder rather than showing a broken-image icon.
+function cardImg(src, alt, sec, w, hh) {
+  const el = h('img', { src, alt, loading: 'lazy', width: w, height: hh, onerror: () => el.replaceWith(ph(sec)) });
+  return el;
+}
 function badge(status) { return h('span', { class: 'badge' + (status === 'available' ? '' : ' off') }, optLabel(status)); }
 function link(href, cls, ...kids) { return h('a', { href, class: cls, 'data-link': '' }, ...kids); }
 function spec(label, value) { return value || value === 0 ? h('div', { class: 'spec' }, h('small', null, label), h('b', null, String(value))) : null; }
@@ -111,12 +116,15 @@ function inp(label, type, value, onchange, ph) {
 }
 function gallery(images, white, sec) {
   if (!images || !images.length) return h('div', { class: 'gal' }, h('div', { class: 'main' }, ph(sec)));
-  const main = h('img', { src: images[0], alt: '', width: 800, height: 600 });
+  const mainBox = h('div', { class: 'main' });
+  const showMain = src => { const img = h('img', { src, alt: '', width: 800, height: 600, onerror: () => mainBox.replaceChildren(ph(sec)) }); mainBox.replaceChildren(img); };
+  showMain(images[0]);
   const btns = images.map((src, i) => {
-    const b = h('button', { type: 'button', 'aria-label': `${t('common.gallery')} ${i + 1}`, 'aria-current': i === 0 ? 'true' : 'false', onclick: () => { main.src = src; btns.forEach(x => x.setAttribute('aria-current', x === b ? 'true' : 'false')); } }, h('img', { src, alt: '', loading: 'lazy' }));
+    const b = h('button', { type: 'button', 'aria-label': `${t('common.gallery')} ${i + 1}`, 'aria-current': i === 0 ? 'true' : 'false', onclick: () => { showMain(src); btns.forEach(x => x.setAttribute('aria-current', x === b ? 'true' : 'false')); } },
+      h('img', { src, alt: '', loading: 'lazy', onerror: e => e.target.closest('button').remove() }));
     return b;
   });
-  return h('div', { class: 'gal' + (white ? ' white' : '') }, h('div', { class: 'main' }, main), images.length > 1 ? h('div', { class: 'thumbs' }, btns) : null);
+  return h('div', { class: 'gal' + (white ? ' white' : '') }, mainBox, images.length > 1 ? h('div', { class: 'thumbs' }, btns) : null);
 }
 function crumbs(sec, name) {
   return h('nav', { class: 'crumb wrap', 'aria-label': 'breadcrumb' }, link(L('/'), '', t('nav.home')), ' / ', name ? link(sectionPath(sec), '', t('nav.' + sec)) : t('nav.' + sec), name ? ' / ' + name : '');
@@ -126,28 +134,28 @@ function pageHead(sec, title, sub) { return h('section', { class: 'sec' }, h('di
 /* ---------- cards ---------- */
 function carCard(c) {
   const img = c.images && c.images[0];
-  return link(sectionPath('cars', c.id), 'card', img ? h('img', { src: img, alt: ml(c.name), loading: 'lazy', width: 600, height: 450 }) : ph('cars'),
+  return link(sectionPath('cars', c.id), 'card', img ? cardImg(img, ml(c.name), 'cars', 600, 450) : ph('cars'),
     h('div', { class: 'body' }, h('h3', null, ml(c.name)),
-      h('div', { class: 'meta' }, [c.brand, c.model, c.year].filter(Boolean).join(' · '), c.seats ? `${c.seats} ${t('f.seats')}` : null, c.transmission ? optLabel(c.transmission) : null),
+      h('div', { class: 'meta' }, [[c.brand, c.model, c.year].filter(Boolean).join(' · '), c.seats ? `${c.seats} ${t('f.seats')}` : null, c.transmission ? optLabel(c.transmission) : null].filter(Boolean).join(' · ')),
       h('div', { class: 'meta' }, [c.country ? optLabel(c.country) : null, ml(c.city)].filter(Boolean).join(' · ')),
       h('div', null, badge(c.status)),
       h('div', { class: 'price' }, c.price_daily != null ? `${money(c.price_daily, c.currency)} / ${t('per.day')}` : t('price.contact'))));
 }
 function propCard(p) {
   const img = p.images && p.images[0];
-  return link(sectionPath('realestate', p.id), 'card', img ? h('img', { src: img, alt: ml(p.title), loading: 'lazy', width: 600, height: 450 }) : ph('realestate'),
-    h('div', { class: 'body' }, h('h3', null, ml(p.title)), h('div', { class: 'meta' }, optLabel(p.ptype), p.size ? `${num(p.size)} ${t('f.sqm')}` : null),
+  return link(sectionPath('realestate', p.id), 'card', img ? cardImg(img, ml(p.title), 'realestate', 600, 450) : ph('realestate'),
+    h('div', { class: 'body' }, h('h3', null, ml(p.title)), h('div', { class: 'meta' }, [optLabel(p.ptype), p.size ? `${num(p.size)} ${t('f.sqm')}` : null].filter(Boolean).join(' · ')),
       h('div', { class: 'meta' }, [optLabel(p.country), ml(p.city), ml(p.district)].filter(Boolean).join(' · ')), h('div', null, badge(p.status)),
       h('div', { class: 'price' }, p.price != null ? money(p.price, p.currency) : t('price.contact'))));
 }
 function prodCard(p) {
   const img = p.images && p.images[0];
-  return link(sectionPath('grains', p.id), 'card white', img ? h('img', { src: img, alt: ml(p.name), loading: 'lazy', width: 600, height: 450 }) : ph('grains'),
+  return link(sectionPath('grains', p.id), 'card white', img ? cardImg(img, ml(p.name), 'grains', 600, 450) : ph('grains'),
     h('div', { class: 'body' }, h('h3', null, ml(p.name)), h('div', { class: 'meta' }, ml(p.origin) ? `${t('f.origin')}: ${ml(p.origin)}` : null), p.description ? h('div', { class: 'meta' }, ml(p.description).slice(0, 110)) : null));
 }
 function svcCard(s) {
   const img = s.images && s.images[0];
-  return link(sectionPath('petroleum', s.id), 'card', img ? h('img', { src: img, alt: ml(s.name), loading: 'lazy', width: 600, height: 450 }) : ph('petroleum'),
+  return link(sectionPath('petroleum', s.id), 'card', img ? cardImg(img, ml(s.name), 'petroleum', 600, 450) : ph('petroleum'),
     h('div', { class: 'body' }, h('h3', null, ml(s.name)), h('div', { class: 'meta' }, ml(s.description).slice(0, 140))));
 }
 function routeCard(r, sec) {
@@ -161,8 +169,12 @@ async function pageHome() {
   const order = (S.home_order && S.home_order.length ? S.home_order : ['cars', 'realestate', 'grains', 'petroleum']);
   const co = ml(S.company_name);
   setMeta(co, ml(S.seo_description));
+  const countries = lines(S.countries);
   const hero = h('section', { class: 'hero' + (S.hero_image ? ' img' : ''), style: S.hero_image ? `background-image:url('${S.hero_image}')` : null },
-    h('div', { class: 'wrap' }, h('h1', null, ml(S.tagline) || co), h('div', { class: 'row' }, link(sectionPath('cars'), 'btn btn-gold', t('home.cta')), waButton(t('msg.general', { company: co }), { section: 'home' }))));
+    h('div', { class: 'wrap' }, h('div', { class: 'hero-panel' }, ml(S.tagline) ? h('div', { class: 'kicker' }, co) : null, h('h1', null, ml(S.tagline) || co),
+      h('div', { class: 'row' }, link(sectionPath('cars'), 'btn btn-gold', t('home.cta')), waButton(t('msg.general', { company: co }), { section: 'home' })),
+      h('div', { class: 'herostat' }, h('div', { class: 'hs' }, h('b', null, num(order.length)), h('span', null, t('home.stat.sectors'))),
+        countries.length ? h('div', { class: 'hs' }, h('b', null, countries.join(' · ')), h('span', null, t('home.stat.countries'))) : null))));
   // "Our activities": products stay hidden until a section is tapped; they hide again after 10 s without interaction.
   const SECS = { cars: ['car', carCard], realestate: ['property', propCard], grains: ['product', prodCard], petroleum: ['petservice', svcCard] };
   const panel = h('div', { class: 'act-panel', hidden: true, 'aria-live': 'polite' });
@@ -189,14 +201,13 @@ async function pageHome() {
     panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
   const tiles = h('div', { class: 'tiles' }, order.map(sec => {
-    const el = h('button', { type: 'button', class: 'tile', 'aria-expanded': 'false' }, S['img_' + sec] ? h('img', { src: S['img_' + sec], alt: '', loading: 'lazy' }) : null, h('span', { class: 'ic' }, icon(sec)),
+    const el = h('button', { type: 'button', class: 'tile', 'aria-expanded': 'false' }, S['img_' + sec] ? (() => { const im = h('img', { src: S['img_' + sec], alt: '', loading: 'lazy', onerror: () => im.remove() }); return im; })() : null, h('span', { class: 'ic' }, icon(sec)),
       h('div', { class: 't' }, h('h3', null, t('nav.' + sec)), h('p', null, t('card.' + sec)), h('span', { class: 'go' }, t('home.explore') + (lang === 'ar' ? ' ←' : ' →'))));
     el.addEventListener('click', () => {
       if (matchMedia('(max-width: 900px), (hover: none)').matches) { const a = link(sectionPath(sec), ''); a.style.display = 'none'; document.body.append(a); a.click(); a.remove(); }
       else openPanel(sec);
     }); tileEls[sec] = el; return el;
   }));
-  const countries = lines(S.countries);
   const presence = h('section', { class: 'sec' }, h('div', { class: 'wrap' }, h('div', { class: 'kicker' }, t('presence.title')), h('h2', null, ml(S.presence_text) ? ml(S.presence_text) : t('presence.default')),
     ml(S.hq) ? h('p', { class: 'sub' }, `${t('presence.sub')} ${ml(S.hq)}`) : null, h('div', { class: 'chips' }, countries.map(c => h('span', { class: 'chip' }, c)))));
   return h('div', null, hero, h('section', { class: 'sec acts' }, h('div', { class: 'wrap' }, h('h2', null, t('home.sections')), tiles, panel)), presence);
