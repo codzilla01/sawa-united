@@ -170,7 +170,10 @@ async function pageHome() {
   const co = ml(S.company_name);
   setMeta(co, ml(S.seo_description));
   const countries = lines(S.countries);
-  const hero = h('section', { class: 'hero' + (S.hero_image ? ' img' : ''), style: S.hero_image ? `background-image:url('${S.hero_image}')` : null },
+  // The DB can point at an upload file that no longer exists on disk (e.g. after a data restore with no binaries);
+  // fall back to the plain gradient hero instead of a photo frame with nothing in it.
+  const heroImg = S.hero_image ? h('img', { src: S.hero_image, alt: '', class: 'hero-bg', onerror: () => { heroImg.remove(); hero.classList.remove('img'); } }) : null;
+  const hero = h('section', { class: 'hero' + (S.hero_image ? ' img' : '') }, heroImg,
     h('div', { class: 'wrap' }, h('div', { class: 'hero-panel' }, ml(S.tagline) ? h('div', { class: 'kicker' }, co) : null, h('h1', null, ml(S.tagline) || co),
       h('div', { class: 'row' }, link(sectionPath('cars'), 'btn btn-gold', t('home.cta')), waButton(t('msg.general', { company: co }), { section: 'home' })),
       h('div', { class: 'herostat' }, h('div', { class: 'hs' }, h('b', null, num(order.length)), h('span', null, t('home.stat.sectors'))),
