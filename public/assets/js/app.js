@@ -185,7 +185,10 @@ async function pageHome() {
   const tiles = h('div', { class: 'tiles' }, order.map(sec => {
     const el = h('button', { type: 'button', class: 'tile', 'aria-expanded': 'false' }, S['img_' + sec] ? h('img', { src: S['img_' + sec], alt: '', loading: 'lazy' }) : null, h('span', { class: 'ic' }, icon(sec)),
       h('div', { class: 't' }, h('h3', null, t('nav.' + sec)), h('p', null, t('card.' + sec)), h('span', { class: 'go' }, t('home.explore') + (lang === 'ar' ? ' ←' : ' →'))));
-    el.addEventListener('click', () => openPanel(sec)); tileEls[sec] = el; return el;
+    el.addEventListener('click', () => {
+      if (matchMedia('(max-width: 900px), (hover: none)').matches) { const a = link(sectionPath(sec), ''); a.style.display = 'none'; document.body.append(a); a.click(); a.remove(); }
+      else openPanel(sec);
+    }); tileEls[sec] = el; return el;
   }));
   const countries = lines(S.countries);
   const presence = h('section', { class: 'sec' }, h('div', { class: 'wrap' }, h('div', { class: 'kicker' }, t('presence.title')), h('h2', null, ml(S.presence_text) ? ml(S.presence_text) : t('presence.default')),
