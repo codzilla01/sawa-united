@@ -213,7 +213,7 @@ async function pageHome() {
   }));
   const presence = h('section', { class: 'sec' }, h('div', { class: 'wrap' }, h('div', { class: 'kicker' }, t('presence.title')), h('h2', null, ml(S.presence_text) ? ml(S.presence_text) : t('presence.default')),
     ml(S.hq) ? h('p', { class: 'sub' }, `${t('presence.sub')} ${ml(S.hq)}`) : null, h('div', { class: 'chips' }, countries.map(c => h('span', { class: 'chip' }, c)))));
-  return h('div', null, hero, h('section', { class: 'sec acts' }, h('div', { class: 'wrap' }, h('h2', null, t('home.sections')), tiles, panel)), presence);
+  return h('div', null, h('section', { class: 'sec acts' }, h('div', { class: 'wrap' }, h('h2', null, t('home.sections')), tiles, panel)), hero, presence);
 }
 
 async function pageCars() {
