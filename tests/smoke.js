@@ -66,6 +66,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
 
   for (let i = 0; i < 6; i++) auth.enter('000000', '1.2.3.4');
   ok(auth.enter('000000', '1.2.3.4').error === 'locked', 'repeated bad codes from one ip lock entry out for a while');
+  ok(auth.enter(en.codes[1], '1.2.3.4').error === 'locked', 'a locked ip is refused even with a valid code');
+  const other = auth.enter(en.codes[1], '5.6.7.8');
+  ok(!!other.token, "one ip's failures do not lock the real admin out from another ip");
+  auth.logout(other.token);
+  for (let i = 0; i < 32; i++) auth.enter('000000', `10.0.0.${i}`); // 8 + 32 = 40 failures, each ip below its own limit
+  ok(auth.enter(en.codes[2], '9.9.9.9').error === 'locked', 'guessing spread over many ips still trips the global ceiling');
   gdb.close();
 })();
 
