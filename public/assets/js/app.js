@@ -141,7 +141,7 @@ function pageHead(sec, title, sub) { return h('section', { class: 'sec' }, h('di
 /* ---------- cards ---------- */
 function carCard(c) {
   const img = c.images && c.images[0];
-  return link(sectionPath('cars', c.id), 'card', img ? cardImg(img, ml(c.name), 'cars', 600, 450) : ph('cars'),
+  return link(sectionPath('cars', c.id), 'card hrow', img ? cardImg(img, ml(c.name), 'cars', 600, 450) : ph('cars'),
     h('div', { class: 'body' }, h('h3', null, ml(c.name)),
       h('div', { class: 'meta' }, [[c.brand, c.model, c.year].filter(Boolean).join(' · '), c.seats ? `${c.seats} ${t('f.seats')}` : null, c.transmission ? optLabel(c.transmission) : null].filter(Boolean).join(' · ')),
       h('div', { class: 'meta' }, [c.country ? optLabel(c.country) : null, ml(c.city)].filter(Boolean).join(' · ')),
@@ -150,7 +150,7 @@ function carCard(c) {
 }
 function propCard(p) {
   const img = p.images && p.images[0];
-  return link(sectionPath('realestate', p.id), 'card prop', img ? cardImg(img, ml(p.title), 'realestate', 600, 450) : ph('realestate'),
+  return link(sectionPath('realestate', p.id), 'card hrow', img ? cardImg(img, ml(p.title), 'realestate', 600, 450) : ph('realestate'),
     h('div', { class: 'body' }, h('h3', null, ml(p.title)), h('div', { class: 'meta' }, [optLabel(p.ptype), p.size ? `${num(p.size)} ${t('f.sqm')}` : null].filter(Boolean).join(' · ')),
       h('div', { class: 'meta' }, [optLabel(p.country), ml(p.city), ml(p.district)].filter(Boolean).join(' · ')), h('div', null, badge(p.status)),
       h('div', { class: 'price' }, p.price != null ? money(p.price, p.currency) : t('price.contact'))));
@@ -229,8 +229,9 @@ async function pageCars() {
   const root = h('div', null, pageHead('cars', t('cars.title'), t('cars.sub')), h('section', { class: 'sec', style: 'padding-top:0' }, holder));
   items('car').then(cars => {
     const f = { q: '', country: '', city: '', brand: '', status: '' };
-    const out = h('div'), bar = h('div', { class: 'filters' });
+    const out = h('div'), bar = h('div', { class: 'filters' }), { tog, update } = foldFilters(bar, f);
     const draw = () => {
+      update();
       const q = f.q.toLowerCase();
       const res = cars.filter(c => (!q || `${ml(c.name)} ${c.brand} ${c.model}`.toLowerCase().includes(q)) && (!f.country || c.country === f.country) && (!f.city || ml(c.city) === f.city) && (!f.brand || c.brand === f.brand) && (!f.status || c.status === f.status));
       out.replaceChildren(h('p', { class: 'count' }, `${num(res.length)} ${t('common.results')}`), res.length ? grid(res.map(carCard)) : state('empty'));
@@ -241,7 +242,7 @@ async function pageCars() {
       sel(t('f.brand'), distinct(cars, c => c.brand).map(v => ({ v, l: v })), f.brand, v => { f.brand = v; draw(); }, t('cars.brand')),
       sel(t('f.status'), ['available', 'unavailable'].map(v => ({ v, l: optLabel(v) })), f.status, v => { f.status = v; draw(); }),
       h('button', { class: 'btn btn-line', type: 'button', onclick: () => { Object.assign(f, { q: '', country: '', city: '', brand: '', status: '' }); buildBar(); draw(); } }, t('common.reset')));
-    holder.replaceChildren(...(cars.length ? [bar, out] : [state('empty')])); if (cars.length) { buildBar(); draw(); }
+    holder.replaceChildren(...(cars.length ? [tog, bar, out] : [state('empty')])); if (cars.length) { buildBar(); draw(); }
   }).catch(() => holder.replaceChildren(state('error')));
   return root;
 }
@@ -300,12 +301,9 @@ async function pageRealEstate() {
   const root = h('div', null, pageHead('realestate', t('re.title'), t('re.sub')), h('section', { class: 'sec', style: 'padding-top:0' }, holder));
   items('property').then(list => {
     const f = { country: '', city: '', ptype: '', status: '', amin: '', amax: '', pmin: '', pmax: '' };
-    const out = h('div'), bar = h('div', { class: 'filters', id: 're-filters' });
-    // on phones the filters fold behind one button (with the number of active filters) so the properties come first
-    const tog = h('button', { class: 'btn btn-line ftoggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': 're-filters', onclick: () => { const o = bar.classList.toggle('open'); tog.setAttribute('aria-expanded', o); } });
+    const out = h('div'), bar = h('div', { class: 'filters' }), { tog, update } = foldFilters(bar, f);
     const draw = () => {
-      const on = Object.values(f).filter(v => v !== '').length;
-      tog.textContent = FILTER_TXT[lang] + (on ? ` (${num(on)})` : '');
+      update();
       const res = list.filter(p => (!f.country || p.country === f.country) && (!f.city || ml(p.city) === f.city) && (!f.ptype || p.ptype === f.ptype) && (!f.status || p.status === f.status)
         && (f.amin === '' || (p.size != null && p.size >= +f.amin)) && (f.amax === '' || (p.size != null && p.size <= +f.amax)) && (f.pmin === '' || (p.price != null && p.price >= +f.pmin)) && (f.pmax === '' || (p.price != null && p.price <= +f.pmax)));
       out.replaceChildren(h('p', { class: 'count' }, `${num(res.length)} ${t('common.results')}`), res.length ? grid(res.map(propCard)) : state('empty'));
@@ -398,6 +396,13 @@ function propVideo(src) {
   return h('div', { class: 'vid' }, v);
 }
 // a logo upload that has gone missing falls back to the built-in logo instead of showing broken alt text
+// On phones a section's filters fold behind one button (showing how many are active) so the listings come first.
+function foldFilters(bar, f) {
+  bar.classList.add('fold'); bar.id = bar.id || 'flt-' + Math.random().toString(36).slice(2, 8);
+  const tog = h('button', { class: 'btn btn-line ftoggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': bar.id, onclick: () => { const o = bar.classList.toggle('open'); tog.setAttribute('aria-expanded', o); } });
+  const update = () => { const on = Object.values(f).filter(v => v !== '').length; tog.textContent = FILTER_TXT[lang] + (on ? ` (${num(on)})` : ''); };
+  return { tog, update };
+}
 function logoFallback(e) { const i = e.currentTarget; if (!i.src.endsWith('/assets/img/logo.png')) i.src = '/assets/img/logo.png'; }
 function page404() { setMeta(t('common.notfound')); return h('div', { class: 'wrap state' }, h('h2', null, t('common.notfound')), link(L('/'), 'btn btn-gold', t('common.home'))); }
 
