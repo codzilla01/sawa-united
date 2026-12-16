@@ -230,7 +230,7 @@ route('POST', /^\/api\/track$/, async (req, res) => {
 // auth
 route('POST', /^\/api\/auth\/enter$/, async (req, res, ctx) => {
   if (auth.session(ctx.token)) return json(req, res, 200, { ok: true }); // this browser is already the active admin
-  let code; try { const b = await readJson(req, 256); code = b && b.code; } catch {} // body is optional (plain hold-logo has none)
+  let code; try { const b = await readJson(req, 256); code = b && typeof b.code === 'string' ? b.code : undefined; } catch {} // body is optional (plain hold-logo has none)
   const r = auth.enter(code, clientIp(req));
   if (r.error) return fail(req, res, r.error === 'busy' ? 409 : r.error === 'locked' ? 429 : 401, r.error);
   json(req, res, 200, { ok: true }, { 'Set-Cookie': `sid=${r.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${r.maxAge}${SECURE ? '; Secure' : ''}` });

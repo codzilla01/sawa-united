@@ -30,3 +30,5 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:.85rem;color:var(--
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.85rem;color:var(--silver);margin-bottom:6px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:6px;vertical-align:middle}
 svg text{fill:var(--mute);font-size:11px}.ord{display:grid;gap:6px;max-width:360px}.ord div{display:flex;gap:8px;align-items:center;background:#101012;border:1px solid var(--line);border-radius:10px;padding:6px 10px}.ord span{flex:1}
 .muted{color:var(--mute)}.group{color:var(--gold2);margin:22px 0 4px;font-size:1.05rem}
+.ended{position:sticky;top:0;z-index:100;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 18px;background:#2a1414;border-bottom:2px solid var(--bad);color:var(--text);box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.ended b{display:block;color:var(--bad);margin-bottom:2px}.ended .acts{display:flex;gap:8px}.ended span{color:var(--silver);font-size:.9rem}

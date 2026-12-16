@@ -64,14 +64,48 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   auth.logout(r3.token);
   ok(auth.enter(rc, '1.2.3.4').error === 'bad_code', 'that same recovery code is refused the second time (one-time use)');
 
+  // a correct code is accepted even while another session is active: it replaces that session (still one at a time)
+  const held = auth.enter(en.codes[4], '7.7.7.7');
+  ok(!!held.token, 'entry with a valid code (setup for the takeover checks)');
+  ok(auth.enter(undefined, '7.7.7.7').error === 'need_code', 'with 2FA on, an active session asks for the code instead of refusing as busy');
+  ok(auth.enter('000000', '7.7.7.7').error === 'bad_code' && !!auth.session(held.token), 'a wrong code neither enters nor ends the active session');
+  const took = auth.enter(en.codes[5], '7.7.7.8');
+  ok(!!took.token && !!auth.session(took.token), 'a correct code enters straight away although a session was active');
+  ok(auth.session(held.token) === null, 'the previous session is signed out by the takeover');
+  ok(gdb.prepare('SELECT COUNT(*) c FROM sessions').get().c === 1, 'still exactly one active session after the takeover');
+  auth.logout(took.token);
+  // Arabic-Indic / Persian digits (an Arabic phone keyboard) and spaces inside the code count as the same code
+  const ar = s => s.replace(/\d/g, d => String.fromCharCode(0x660 + Number(d)));
+  ok(totp.verify(setup.secret, ar(totp.hotp(setup.secret, step0 + 5)), (step0 + 5) * 30000, 0) === step0 + 5, 'an app code typed in Arabic-Indic digits is accepted');
+  ok(totp.verify(setup.secret, totp.hotp(setup.secret, step0 + 5).replace(/\d/g, d => String.fromCharCode(0x6F0 + Number(d))), (step0 + 5) * 30000, 0) === step0 + 5, 'an app code typed in Persian digits is accepted');
+  ok(totp.verify(setup.secret, totp.hotp(setup.secret, step0 + 5).replace(/(\d\d)(?=\d)/g, '$1 '), (step0 + 5) * 30000, 0) === step0 + 5, 'spaces inside an app code are ignored');
+  const arRc = auth.enter(ar(en.codes[6]), '7.7.7.9');
+  ok(!!arRc.token, 'a recovery code typed with Arabic-Indic digits is accepted at entry');
+  auth.logout(arRc.token);
+  // at entry: an app code with a space and Arabic-Indic digits works; typing that same code again (say on a second
+  // device within the same 30 s) is reported as already used, not as a wrong guess. The clock is pinned to a known step.
+  const realNow = Date.now, later = (step0 + 10) * 30000 + 1000;
+  Date.now = () => later;
+  try {
+    const sp = auth.enter(ar(totp.hotp(setup.secret, step0 + 10)).replace(/(..)(?=.)/g, '$1 '), '7.7.7.10'); // like '١٢ ٣٤ ٥٦'
+    ok(!!sp.token, 'an app code with spaces and Arabic-Indic digits is accepted at entry');
+    auth.logout(sp.token);
+    const fails0 = gdb.prepare('SELECT COUNT(*) c FROM login_attempts WHERE ok=0').get().c;
+    ok(auth.enter(totp.hotp(setup.secret, step0 + 10), '7.7.7.11').error === 'used_code', 'the same app code entered again is reported as already used');
+    ok(gdb.prepare('SELECT COUNT(*) c FROM login_attempts WHERE ok=0').get().c === fails0, 'an already-used code is not counted as a failed guess');
+  } finally { Date.now = realNow; }
+
   for (let i = 0; i < 6; i++) auth.enter('000000', '1.2.3.4');
   ok(auth.enter('000000', '1.2.3.4').error === 'locked', 'repeated bad codes from one ip lock entry out for a while');
   ok(auth.enter(en.codes[1], '1.2.3.4').error === 'locked', 'a locked ip is refused even with a valid code');
   const other = auth.enter(en.codes[1], '5.6.7.8');
   ok(!!other.token, "one ip's failures do not lock the real admin out from another ip");
   auth.logout(other.token);
-  for (let i = 0; i < 32; i++) auth.enter('000000', `10.0.0.${i}`); // 8 + 32 = 40 failures, each ip below its own limit
-  ok(auth.enter(en.codes[2], '9.9.9.9').error === 'locked', 'guessing spread over many ips still trips the global ceiling');
+  // failures so far: 8 from 1.2.3.4 + 1 from 7.7.7.7 (the takeover check) = 9; bring the total to 39, each ip below its own limit
+  for (let i = 0; i < 30; i++) auth.enter('000000', `10.0.0.${i}`);
+  ok(gdb.prepare('SELECT COUNT(*) c FROM login_attempts WHERE ok=0').get().c === 39, 'the global-ceiling check starts from exactly 39 failures');
+  ok(auth.enter('000000', '9.9.9.8').error === 'bad_code', '39 failures spread over many ips do not lock yet (the 40th is still checked)');
+  ok(auth.enter(en.codes[2], '9.9.9.9').error === 'locked', 'at 40 failures guessing spread over many ips trips the global ceiling');
   gdb.close();
 })();
 

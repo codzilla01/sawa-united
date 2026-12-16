@@ -12,18 +12,37 @@ function h(tag, attrs, ...kids) {
   add(e, kids); return e;
 }
 const svg = (tag, attrs, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); add(e, kids); return e; };
-function toast(msg, bad) { const e = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status' }, msg); document.body.append(e); setTimeout(() => e.remove(), 3500); }
+function toast(msg, bad) { if (bad && msg === ENDED_MSG) return; const e = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status' }, msg); document.body.append(e); setTimeout(() => e.remove(), 3500); }
+// The session can end while this page is open: idle timeout, or someone entering with the 2FA code on another
+// device (that replaces this session). Say so in a bar at the top (in the page flow, so it pushes the page down rather
+// than covering it; it stays in view when scrolling and can be hidden) and keep the page, so unsaved text can be copied.
+let ended = false;
+const ENDED_MSG = 'انتهت الجلسة';
+function sessionEnded() {
+  if (ended) return; ended = true;
+  const bar = h('div', { class: 'ended', role: 'alert' },
+    h('div', null, h('b', null, 'انتهت جلستك في هذه النافذة'),
+      h('span', null, 'إمّا لأن أحداً دخل الإدارة من جهاز آخر برمز التحقق، أو لانتهاء مدة عدم النشاط. آخر تعديل لم يُحفظ؛ انسخ ما تحتاجه من الصفحة قبل المغادرة.')),
+    h('div', { class: 'acts' },
+      h('button', { class: 'btn gold', onclick: () => { location.href = '/'; } }, 'العودة إلى الموقع'),
+      h('button', { class: 'btn', 'aria-label': 'إخفاء التنبيه', onclick: () => bar.remove() }, 'إخفاء')));
+  document.body.prepend(bar);
+}
+async function authFetch(url, opt) {
+  const r = await fetch(url, opt);
+  if (r.status === 401) { sessionEnded(); throw new Error(ENDED_MSG); }
+  return r;
+}
 async function api(url, method = 'GET', body) {
   const opt = { method, headers: { 'X-CSRF-Token': csrf } };
   if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
-  const r = await fetch(url, opt);
-  if (r.status === 401) { location.href = '/'; throw new Error('unauthorized'); }
+  const r = await authFetch(url, opt);
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(data.error || r.status), { details: data.details });
   return data;
 }
 async function upload(file) {
-  const r = await fetch('/api/admin/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+  const r = await authFetch('/api/admin/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Content-Type': file.type || 'application/octet-stream' }, body: file });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(r.status === 413 ? 'الملف كبير جداً (الصور 10MB، الفيديو 50MB)' : r.status === 415 ? 'نوع الملف غير مدعوم (JPG/PNG/WEBP/GIF أو MP4/WebM)' : 'فشل الرفع');
   return d.url;
@@ -161,7 +180,7 @@ async function importView(main) {
   fileInput.addEventListener('change', async () => {
     const f = fileInput.files[0]; if (!f) return; result.replaceChildren(h('p', { class: 'muted' }, 'جارٍ قراءة الملف…'));
     try {
-      const r = await fetch('/api/admin/import/parse?type=' + type, { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: f });
+      const r = await authFetch('/api/admin/import/parse?type=' + type, { method: 'POST', headers: { 'X-CSRF-Token': csrf }, body: f });
       const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'تعذر قراءة الملف');
       parsed = d; await check();
     } catch (e) { result.replaceChildren(h('div', { class: 'errs' }, e.message)); }
@@ -275,7 +294,7 @@ function accountView(main) {
   main.replaceChildren(h('h1', null, 'الحساب'), h('div', { class: 'card form' }, h('p', null, `المستخدم: ${me.username}`), box, h('label', { class: 'f' }, 'كلمة المرور الحالية', cur), h('label', { class: 'f' }, 'كلمة المرور الجديدة (12 حرفاً على الأقل)', nw),
     h('div', null, h('button', { class: 'btn gold', onclick: async () => {
       try { await api('/api/admin/password', 'POST', { current: cur.value, next: nw.value }); cur.value = nw.value = ''; box.hidden = true; toast('تم تغيير كلمة المرور'); }
-      catch (e) { box.hidden = false; box.textContent = e.message === 'wrong_current' ? 'كلمة المرور الحالية غير صحيحة' : 'كلمة المرور الجديدة ضعيفة (12 حرفاً على الأقل)'; }
+      catch (e) { box.hidden = false; box.textContent = e.message === 'wrong_current' ? 'كلمة المرور الحالية غير صحيحة' : e.message === ENDED_MSG ? ENDED_MSG : 'كلمة المرور الجديدة ضعيفة (12 حرفاً على الأقل)'; }
     } }, 'تغيير كلمة المرور'))), twofaCard());
 }
 
@@ -352,7 +371,7 @@ async function backupView(main) {
     const f = file.files[0]; file.value = ''; if (!f) return;
     upBtn.disabled = true; upBtn.textContent = 'جارٍ الرفع...';
     try {
-      const r = await fetch('/api/admin/backups/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/octet-stream' }, body: f });
+      const r = await authFetch('/api/admin/backups/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/octet-stream' }, body: f });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(ERRS[d.error] || ('تعذر رفع النسخة: ' + (d.error || r.status)));
       await load();
@@ -402,7 +421,7 @@ function render() {
   const main = h('main');
   $('#app').replaceChildren(h('div', { class: 'top' }, h('b', null, 'SAWA UNITED'), h('button', { class: 'btn', onclick: () => side.classList.toggle('open') }, '☰')), h('div', { class: 'shell' }, side, main));
   Promise.resolve().then(() => view === 'dashboard' ? dashboardView(main) : view === 'settings' ? settingsView(main) : view === 'import' ? importView(main) : view === 'translations' ? translationsView(main) : view === 'account' ? accountView(main) : view === 'backup' ? backupView(main) : entityView(view, main))
-    .catch(e => { if (e.message !== 'unauthorized') main.replaceChildren(h('p', { class: 'errs' }, 'حدث خطأ: ' + e.message)); });
+    .catch(e => { if (e.message !== ENDED_MSG) main.replaceChildren(h('p', { class: 'errs' }, 'حدث خطأ: ' + e.message)); });
 }
 (async () => {
   try { me = await (await fetch('/api/admin/me')).json(); if (!me.csrf) throw 0; csrf = me.csrf; schema = await api('/api/admin/schema'); } catch { location.href = '/'; return; }

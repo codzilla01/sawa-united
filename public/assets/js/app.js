@@ -7,7 +7,13 @@ const ITEM_TYPE = { cars: 'car', realestate: 'property', grains: 'product', petr
 const BUSY_TXT = { ar: 'يوجد مسؤول آخر داخل الإدارة حالياً. حاول لاحقاً.', en: 'Another admin is currently signed in. Try again later.', fr: 'Un autre administrateur est connecté. Réessayez plus tard.' };
 const LOCKED_TXT = { ar: 'محاولات كثيرة جداً. حاول بعد قليل.', en: 'Too many attempts. Try again shortly.', fr: 'Trop de tentatives. Réessayez bientôt.' };
 const CODE_TITLE_TXT = { ar: 'التحقق بخطوتين', en: 'Two-factor verification', fr: 'Vérification en deux étapes' };
-const CODE_PH_TXT = { ar: 'رمز التطبيق أو رمز استرداد', en: 'App code or a recovery code', fr: 'Code de l’appli ou code de récupération' };
+const APP_HINT_TXT = { ar: 'أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة، وسيتم الدخول تلقائياً عند صحته.', en: 'Enter the 6-digit code from your authenticator app. You’ll be signed in automatically once it’s correct.', fr: 'Saisissez le code à 6 chiffres de votre appli d’authentification. La connexion se fait automatiquement s’il est correct.' };
+const REC_HINT_TXT = { ar: 'أدخل أحد رموز الاسترداد (يُستخدم كل رمز مرة واحدة).', en: 'Enter one of your recovery codes (each works once).', fr: 'Saisissez un de vos codes de récupération (chacun sert une seule fois).' };
+const USE_REC_TXT = { ar: 'استخدام رمز استرداد بدلاً من ذلك', en: 'Use a recovery code instead', fr: 'Utiliser plutôt un code de récupération' };
+const USE_APP_TXT = { ar: 'استخدام رمز التطبيق', en: 'Use the app code', fr: 'Utiliser le code de l’appli' };
+const CHECKING_TXT = { ar: 'جارٍ التحقق…', en: 'Verifying…', fr: 'Vérification…' };
+const USED_TXT = { ar: 'هذا الرمز استُخدم للتو. انتظر الرمز التالي في التطبيق ثم أدخله.', en: 'That code was just used. Wait for the next code in the app, then enter it.', fr: 'Ce code vient d’être utilisé. Attendez le code suivant dans l’appli, puis saisissez-le.' };
+const NET_ERR_TXT = { ar: 'تعذّر الاتصال. حاول مرة أخرى.', en: 'Connection failed. Try again.', fr: 'Échec de connexion. Réessayez.' };
 const BAD_CODE_TXT = { ar: 'رمز غير صحيح', en: 'Incorrect code', fr: 'Code incorrect' };
 const CONFIRM_TXT = { ar: 'تأكيد', en: 'Confirm', fr: 'Confirmer' };
 const CANCEL_TXT = { ar: 'إلغاء', en: 'Cancel', fr: 'Annuler' };
@@ -428,33 +434,68 @@ function buildFooter() {
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${ml(S.company_name)}. ${t('footer.rights')}`)));
 }
 async function callEnter(code) {
-  const r = await fetch('/api/auth/enter', { method: 'POST', headers: { 'X-Requested-With': 'sawa', 'Content-Type': 'application/json' }, body: JSON.stringify(code ? { code } : {}) });
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000); // a stalled connection ends as a network error
+  let r; try { r = await fetch('/api/auth/enter', { method: 'POST', headers: { 'X-Requested-With': 'sawa', 'Content-Type': 'application/json' }, body: JSON.stringify(code ? { code } : {}), signal: ctl.signal }); } finally { clearTimeout(t); }
   let j = null; try { j = await r.clone().json(); } catch {}
   return { ok: r.ok, status: r.status, error: j && j.error };
 }
+// The code is sent by itself once it is complete (6 digits from the app, or a full recovery code) and a correct code
+// signs in at once. Typing or deleting waits for a short pause first, so a longer recovery code typed without its dash
+// (or a code being corrected) is not cut short; a paste or an autofill goes straight away. Confirm still works too.
 function twofaModal() {
-  const input = h('input', { type: 'text', autocomplete: 'one-time-code', maxlength: 11, placeholder: '••••••', style: 'text-align:center;letter-spacing:.3em;font-size:1.3rem' });
-  const err = h('div', { class: 'err' });
-  const close = () => overlay.remove();
-  const submit = async e => {
-    e.preventDefault();
-    const code = input.value.trim();
-    if (!code) return;
-    const r = await callEnter(code);
-    if (r.ok) { location.href = '/admin'; return; }
-    if (r.status === 429) { err.textContent = LOCKED_TXT[lang]; return; }
-    if (r.status === 409) { close(); alert(BUSY_TXT[lang]); return; }
-    err.textContent = BAD_CODE_TXT[lang]; input.value = ''; input.focus();
+  let rec = false, picked = false, sending = false, closed = false, timer = null;
+  const toAscii = s => s.replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x660).replace(/[\u06F0-\u06F9]/g, d => d.charCodeAt(0) - 0x6F0);
+  const input = h('input', { type: 'text', autocomplete: 'one-time-code', maxlength: 11, dir: 'ltr', autocapitalize: 'off', spellcheck: 'false', 'aria-label': CODE_TITLE_TXT[lang], style: 'text-align:center;letter-spacing:.3em;font-size:1.3rem' });
+  const hint = h('p', { style: 'margin:0;color:var(--silver);font-size:.85rem' });
+  const err = h('div', { class: 'err', role: 'alert', 'aria-live': 'assertive' });
+  const swap = h('button', { type: 'button', style: 'background:none;border:0;padding:0;color:var(--gt);font:inherit;font-size:.85rem;cursor:pointer;text-decoration:underline;justify-self:start' });
+  const okBtn = h('button', { type: 'submit', class: 'btn btn-gold', style: 'flex:1' }, CONFIRM_TXT[lang]);
+  const cancelBtn = h('button', { type: 'button', class: 'btn btn-line', style: 'flex:1', onclick: () => close() }, CANCEL_TXT[lang]);
+  const setMode = (r, byUser) => {
+    rec = r; if (byUser !== undefined) picked = byUser;
+    input.inputMode = r ? 'text' : 'numeric';
+    input.placeholder = r ? 'xxxxx-xxxxx' : '••••••';
+    hint.textContent = (r ? REC_HINT_TXT : APP_HINT_TXT)[lang];
+    swap.textContent = (r ? USE_APP_TXT : USE_REC_TXT)[lang];
   };
+  // a letter or a dash means a recovery code; once they are gone it is an app code again (unless chosen with the link)
+  const complete = () => {
+    const v = input.value, looksRec = /[a-z-]/i.test(v);
+    if (!rec && looksRec) setMode(true, false);
+    else if (rec && !picked && !looksRec) setMode(false);
+    return rec ? v.replace(/[^a-z0-9]/gi, '').length === 10 : /^\d{6}$/.test(v.replace(/\s/g, ''));
+  };
+  // once a code has gone out it cannot be called back, so the box stays open until the answer arrives
+  const close = () => { if (sending) return; closed = true; clearTimeout(timer); overlay.remove(); };
+  const busyUi = on => { sending = on; input.readOnly = on; okBtn.disabled = on; cancelBtn.disabled = on; if (on) { err.textContent = ''; hint.textContent = CHECKING_TXT[lang]; } else setMode(rec); };
+  const send = async () => {
+    clearTimeout(timer);
+    const code = rec ? input.value.trim() : input.value.replace(/\s/g, '');
+    if (!code || sending || closed) return;
+    busyUi(true);
+    let r;
+    try { r = await callEnter(code); } catch { busyUi(false); err.textContent = NET_ERR_TXT[lang]; input.focus(); return; }
+    if (r.ok) { closed = true; location.href = '/admin'; return; }
+    busyUi(false);
+    if (r.status === 429) { err.textContent = LOCKED_TXT[lang]; input.value = ''; return; }
+    if (r.status === 409) { close(); alert(BUSY_TXT[lang]); return; }
+    err.textContent = (r.error === 'used_code' ? USED_TXT : BAD_CODE_TXT)[lang]; input.value = ''; complete(); input.focus();
+  };
+  input.addEventListener('input', e => {
+    clearTimeout(timer);
+    if (/[\u0660-\u0669\u06F0-\u06F9]/.test(input.value)) input.value = toAscii(input.value);
+    if (err.textContent && input.value) err.textContent = '';
+    if (!complete()) return;
+    const whole = !e.inputType || /^insert(FromPaste|FromDrop|ReplacementText)/.test(e.inputType); // paste, drop, autofill
+    if (whole) send(); else timer = setTimeout(() => { if (complete()) send(); }, 800);
+  });
+  swap.addEventListener('click', () => { if (sending) return; clearTimeout(timer); setMode(!rec, !rec); input.value = ''; err.textContent = ''; input.focus(); });
   const overlay = h('div', { class: 'modal', onclick: e => { if (e.target === overlay) close(); } },
-    h('form', { onsubmit: submit },
+    h('form', { onsubmit: e => { e.preventDefault(); send(); } },
       h('h3', null, CODE_TITLE_TXT[lang]),
-      input,
-      h('p', { style: 'margin:0;color:var(--silver);font-size:.85rem' }, CODE_PH_TXT[lang]),
-      err,
-      h('div', { style: 'display:flex;gap:10px' },
-        h('button', { type: 'submit', class: 'btn btn-gold', style: 'flex:1' }, CONFIRM_TXT[lang]),
-        h('button', { type: 'button', class: 'btn btn-line', style: 'flex:1', onclick: close }, CANCEL_TXT[lang]))));
+      input, hint, err, swap,
+      h('div', { style: 'display:flex;gap:10px' }, okBtn, cancelBtn)));
+  setMode(false);
   document.body.appendChild(overlay);
   input.focus();
 }
