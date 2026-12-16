@@ -12,6 +12,7 @@ const REC_HINT_TXT = { ar: 'أدخل أحد رموز الاسترداد (يُس�
 const USE_REC_TXT = { ar: 'استخدام رمز استرداد بدلاً من ذلك', en: 'Use a recovery code instead', fr: 'Utiliser plutôt un code de récupération' };
 const USE_APP_TXT = { ar: 'استخدام رمز التطبيق', en: 'Use the app code', fr: 'Utiliser le code de l’appli' };
 const CHECKING_TXT = { ar: 'جارٍ التحقق…', en: 'Verifying…', fr: 'Vérification…' };
+const FILTER_TXT = { ar: 'تصفية النتائج', en: 'Filter results', fr: 'Filtrer les résultats' };
 const USED_TXT = { ar: 'هذا الرمز استُخدم للتو. انتظر الرمز التالي في التطبيق ثم أدخله.', en: 'That code was just used. Wait for the next code in the app, then enter it.', fr: 'Ce code vient d’être utilisé. Attendez le code suivant dans l’appli, puis saisissez-le.' };
 const NET_ERR_TXT = { ar: 'تعذّر الاتصال. حاول مرة أخرى.', en: 'Connection failed. Try again.', fr: 'Échec de connexion. Réessayez.' };
 const BAD_CODE_TXT = { ar: 'رمز غير صحيح', en: 'Incorrect code', fr: 'Code incorrect' };
@@ -149,7 +150,7 @@ function carCard(c) {
 }
 function propCard(p) {
   const img = p.images && p.images[0];
-  return link(sectionPath('realestate', p.id), 'card', img ? cardImg(img, ml(p.title), 'realestate', 600, 450) : ph('realestate'),
+  return link(sectionPath('realestate', p.id), 'card prop', img ? cardImg(img, ml(p.title), 'realestate', 600, 450) : ph('realestate'),
     h('div', { class: 'body' }, h('h3', null, ml(p.title)), h('div', { class: 'meta' }, [optLabel(p.ptype), p.size ? `${num(p.size)} ${t('f.sqm')}` : null].filter(Boolean).join(' · ')),
       h('div', { class: 'meta' }, [optLabel(p.country), ml(p.city), ml(p.district)].filter(Boolean).join(' · ')), h('div', null, badge(p.status)),
       h('div', { class: 'price' }, p.price != null ? money(p.price, p.currency) : t('price.contact'))));
@@ -299,8 +300,12 @@ async function pageRealEstate() {
   const root = h('div', null, pageHead('realestate', t('re.title'), t('re.sub')), h('section', { class: 'sec', style: 'padding-top:0' }, holder));
   items('property').then(list => {
     const f = { country: '', city: '', ptype: '', status: '', amin: '', amax: '', pmin: '', pmax: '' };
-    const out = h('div'), bar = h('div', { class: 'filters' });
+    const out = h('div'), bar = h('div', { class: 'filters', id: 're-filters' });
+    // on phones the filters fold behind one button (with the number of active filters) so the properties come first
+    const tog = h('button', { class: 'btn btn-line ftoggle', type: 'button', 'aria-expanded': 'false', 'aria-controls': 're-filters', onclick: () => { const o = bar.classList.toggle('open'); tog.setAttribute('aria-expanded', o); } });
     const draw = () => {
+      const on = Object.values(f).filter(v => v !== '').length;
+      tog.textContent = FILTER_TXT[lang] + (on ? ` (${num(on)})` : '');
       const res = list.filter(p => (!f.country || p.country === f.country) && (!f.city || ml(p.city) === f.city) && (!f.ptype || p.ptype === f.ptype) && (!f.status || p.status === f.status)
         && (f.amin === '' || (p.size != null && p.size >= +f.amin)) && (f.amax === '' || (p.size != null && p.size <= +f.amax)) && (f.pmin === '' || (p.price != null && p.price >= +f.pmin)) && (f.pmax === '' || (p.price != null && p.price <= +f.pmax)));
       out.replaceChildren(h('p', { class: 'count' }, `${num(res.length)} ${t('common.results')}`), res.length ? grid(res.map(propCard)) : state('empty'));
@@ -313,7 +318,7 @@ async function pageRealEstate() {
       inp(t('re.areaFrom'), 'number', f.amin, v => { f.amin = v; draw(); }), inp(t('re.areaTo'), 'number', f.amax, v => { f.amax = v; draw(); }),
       inp(t('re.priceFrom'), 'number', f.pmin, v => { f.pmin = v; draw(); }), inp(t('re.priceTo'), 'number', f.pmax, v => { f.pmax = v; draw(); }),
       h('button', { class: 'btn btn-line', type: 'button', onclick: () => { Object.assign(f, { country: '', city: '', ptype: '', status: '', amin: '', amax: '', pmin: '', pmax: '' }); buildBar(); draw(); } }, t('common.reset')));
-    holder.replaceChildren(...(list.length ? [bar, out] : [state('empty')])); if (list.length) { buildBar(); draw(); }
+    holder.replaceChildren(...(list.length ? [tog, bar, out] : [state('empty')])); if (list.length) { buildBar(); draw(); }
   }).catch(() => holder.replaceChildren(state('error')));
   return root;
 }
@@ -392,12 +397,14 @@ function propVideo(src) {
   v.addEventListener('loadedmetadata', () => { if (v.videoWidth && v.videoHeight) v.style.setProperty('--ar', v.videoWidth / v.videoHeight); });
   return h('div', { class: 'vid' }, v);
 }
+// a logo upload that has gone missing falls back to the built-in logo instead of showing broken alt text
+function logoFallback(e) { const i = e.currentTarget; if (!i.src.endsWith('/assets/img/logo.png')) i.src = '/assets/img/logo.png'; }
 function page404() { setMeta(t('common.notfound')); return h('div', { class: 'wrap state' }, h('h2', null, t('common.notfound')), link(L('/'), 'btn btn-gold', t('common.home'))); }
 
 /* ---------- layout, header, footer ---------- */
 let navEl, pageEl, footEl, hdrEl;
 function buildHeader() {
-  const logoImg = h('img', { src: S.logo || '/assets/img/logo.png', alt: ml(S.company_name), width: 67, height: 60 });
+  const logoImg = h('img', { src: S.logo || '/assets/img/logo.png', onerror: logoFallback, alt: ml(S.company_name), width: 67, height: 60 });
   const logo = h('a', { class: 'logo', href: L('/'), 'data-link': '', 'aria-label': ml(S.company_name) }, logoImg);
   // Holding the logo for 1 second enters the admin panel (one admin session at a time)
   let hold = null, held = false, sx = 0, sy = 0;
@@ -434,7 +441,7 @@ function socialIcon(k) { const s = h('span', { class: 'social-ic', 'aria-hidden'
 function buildFooter() {
   const socials = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['x', 'X'], ['youtube', 'YouTube'], ['tiktok', 'TikTok']].filter(([k]) => S['social_' + k]);
   footEl = h('footer', { class: 'ftr' }, h('div', { class: 'wrap' }, h('div', { class: 'cols' },
-    h('div', null, h('img', { src: S.logo || '/assets/img/logo.png', alt: ml(S.company_name), height: 80, style: 'height:80px;width:auto;margin-bottom:12px' }), h('p', { style: 'color:var(--silver);margin:0 0 14px' }, ml(S.tagline)), waButton(t('msg.general', { company: ml(S.company_name) }))),
+    h('div', null, h('img', { src: S.logo || '/assets/img/logo.png', onerror: logoFallback, alt: ml(S.company_name), height: 80, style: 'height:80px;width:auto;margin-bottom:12px' }), h('p', { style: 'color:var(--silver);margin:0 0 14px' }, ml(S.tagline)), waButton(t('msg.general', { company: ml(S.company_name) }))),
     h('div', null, h('h4', null, t('footer.sections')), h('ul', null, ['cars', 'realestate', 'grains', 'petroleum'].map(s => h('li', null, link(sectionPath(s), '', t('nav.' + s)))))),
     h('div', null, h('h4', null, t('footer.about')), h('ul', null, ml(S.hq) ? h('li', null, `${t('footer.hq')}: ${ml(S.hq)}`) : null, S.phone ? h('li', null, `${t('footer.phone')}: `, h('a', { href: 'tel:' + S.phone.replace(/[^\d+]/g, ''), dir: 'ltr' }, S.phone)) : null, S.email ? h('li', null, h('a', { href: 'mailto:' + S.email }, S.email)) : null),
       socials.length ? h('div', { class: 'social-row' }, socials.map(([k, n]) => h('a', { href: S['social_' + k], target: '_blank', rel: 'noopener noreferrer', 'aria-label': n, class: 'social-btn' }, socialIcon(k)))) : null)),
