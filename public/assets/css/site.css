@@ -38,7 +38,7 @@ h1,h2,h3{font-weight:700;letter-spacing:-.01em}
 .btn:active{transform:translateY(-1px)}
 .btn-gold{background:linear-gradient(120deg,#fff6db 0%,var(--g1) 24%,var(--g2) 62%,var(--g3) 100%);color:#15120a;box-shadow:var(--sh-1),0 8px 26px rgba(212,175,90,.28)}
 .btn-gold:hover{box-shadow:var(--sh-2),0 10px 32px rgba(212,175,90,.4)}
-.btn-line{border-color:var(--gold);color:var(--gt)}.btn-line:hover{background:rgba(212,175,90,.1)}
+.btn-line{border-color:var(--gold);color:var(--gt);background:transparent}.btn-line:hover{background:rgba(212,175,90,.1)}
 .btn-gold::after,.wa-btn::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.4) 48%,transparent 66%);transform:translateX(-130%);transition:transform .7s var(--ease)}
 .btn-gold:hover::after,.wa-btn:hover::after{transform:translateX(130%)}
 /* unified WhatsApp button (single component, single style everywhere) */
