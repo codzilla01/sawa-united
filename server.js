@@ -70,6 +70,15 @@ async function readJson(req, limit = 1024 * 1024) {
   try { const v = JSON.parse(b.toString('utf8') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { throw Object.assign(new Error('bad json'), { status: 400 }); }
 }
 
+// Heavy photos can have lighter copies next to them: NAME.opt.jpg (max 1600px wide) and NAME.w640.jpg (card size).
+// A request for NAME.png/jpg gets the card copy with ?w=640, else the 1600px copy, else the original file.
+const HASHED_IMG = /^([a-f0-9]{24})\.(png|jpe?g)$/;
+function lighterImage(file, w) {
+  const m = HASHED_IMG.exec(path.basename(file)); if (!m) return file;
+  const dir = path.dirname(file);
+  for (const v of (w === '640' ? [m[1] + '.w640.jpg', m[1] + '.opt.jpg'] : [m[1] + '.opt.jpg'])) { const c = path.join(dir, v); if (fs.existsSync(c)) return c; }
+  return file;
+}
 function serveFile(req, res, file, cache) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(req, res, 404, 'Not found', { 'Content-Type': MIME['.txt'] });
@@ -443,7 +452,11 @@ const server = http.createServer(async (req, res) => {
       return file ? serveFile(req, res, file, 'no-store') : send(req, res, 404, 'Not found');
     }
     if (pathname.startsWith('/assets/')) { const f = safeJoin(path.join(ROOT, 'public', 'assets'), pathname.slice(8)); return f ? serveFile(req, res, f, /\.(js|css)$/.test(f) ? 'no-cache' : 'public, max-age=3600') : send(req, res, 404, 'Not found'); }
-    if (pathname.startsWith('/uploads/')) { const f = safeJoin(UPLOAD_DIR, pathname.slice(9)); return f ? serveFile(req, res, f, 'public, max-age=604800, immutable') : send(req, res, 404, 'Not found'); }
+    if (pathname.startsWith('/uploads/')) {
+      let f = safeJoin(UPLOAD_DIR, pathname.slice(9));
+      if (f) f = lighterImage(f, new URL(req.url, 'http://x').searchParams.get('w')); // a lighter copy of a heavy photo, when one exists
+      return f ? serveFile(req, res, f, 'public, max-age=2592000, immutable') : send(req, res, 404, 'Not found');
+    }
     if (pathname === '/robots.txt') return send(req, res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${SITE_URL || 'http://' + req.headers.host}/sitemap.xml\n`, { 'Content-Type': MIME['.txt'] });
     if (pathname === '/sitemap.xml') return send(req, res, 200, sitemap(req), { 'Content-Type': MIME['.xml'] });
     if (pathname === '/favicon.ico') return serveFile(req, res, path.join(ROOT, 'public', 'assets', 'img', 'favicon.svg'), 'public, max-age=3600');

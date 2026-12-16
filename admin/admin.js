@@ -41,7 +41,19 @@ async function api(url, method = 'GET', body) {
   if (!r.ok) throw Object.assign(new Error(data.error || r.status), { details: data.details });
   return data;
 }
+// Photos are shrunk in the browser before upload (max 1600px wide, WebP): a 3 MB photo becomes ~150 KB, so the site stays fast.
+async function shrinkImage(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 250 * 1024) return file;
+  try {
+    const bmp = await createImageBitmap(file); const k = Math.min(1, 1600 / bmp.width);
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/webp', 0.82));
+    return blob && blob.type === 'image/webp' && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.webp', { type: 'image/webp' }) : file;
+  } catch { return file; }
+}
 async function upload(file) {
+  file = await shrinkImage(file);
   const r = await authFetch('/api/admin/upload', { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Content-Type': file.type || 'application/octet-stream' }, body: file });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(r.status === 413 ? 'الملف كبير جداً (الصور 10MB، الفيديو 50MB)' : r.status === 415 ? 'نوع الملف غير مدعوم (JPG/PNG/WEBP/GIF أو MP4/WebM)' : 'فشل الرفع');

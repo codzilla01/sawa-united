@@ -104,8 +104,10 @@ function setMeta(title, desc) {
 const state = (kind) => kind === 'loading' ? h('div', { class: 'state' }, h('div', { class: 'spin' }), t('common.loading')) : h('div', { class: 'state' }, t(kind === 'error' ? 'common.error' : 'common.empty'));
 function ph(sec) { return h('div', { class: 'ph' }, icon(sec)); }
 // A file the DB still points to can be missing on disk (e.g. after a data restore with no binaries) — fall back to the placeholder rather than showing a broken-image icon.
+// card-sized copy of an uploaded photo when the server has one (it falls back to the original by itself)
+const small = src => (/^\/uploads\/[a-f0-9]{24}\.(png|jpe?g)$/.test(src || '') ? src + '?w=640' : src);
 function cardImg(src, alt, sec, w, hh) {
-  const el = h('img', { src, alt, loading: 'lazy', width: w, height: hh, onerror: () => el.replaceWith(ph(sec)) });
+  const el = h('img', { src: small(src), alt, loading: 'lazy', decoding: 'async', width: w, height: hh, onerror: () => el.replaceWith(ph(sec)) });
   return el;
 }
 function badge(status) { return h('span', { class: 'badge' + (status === 'available' ? '' : ' off') }, optLabel(status)); }
@@ -128,7 +130,7 @@ function gallery(images, white, sec) {
   showMain(images[0]);
   const btns = images.map((src, i) => {
     const b = h('button', { type: 'button', 'aria-label': `${t('common.gallery')} ${i + 1}`, 'aria-current': i === 0 ? 'true' : 'false', onclick: () => { showMain(src); btns.forEach(x => x.setAttribute('aria-current', x === b ? 'true' : 'false')); } },
-      h('img', { src, alt: '', loading: 'lazy', onerror: e => e.target.closest('button').remove() }));
+      h('img', { src: small(src), alt: '', loading: 'lazy', decoding: 'async', onerror: e => e.target.closest('button').remove() }));
     return b;
   });
   return h('div', { class: 'gal' + (white ? ' white' : '') }, mainBox, images.length > 1 ? h('div', { class: 'thumbs' }, btns) : null);
