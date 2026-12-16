@@ -427,6 +427,10 @@ function autoTranslate() {
   document.cookie = `googtrans=/auto/${lang}; path=/`;
   if (window.googleTranslateElementInit) return;
   markNoTranslate(document.body);
+  // the translator does not touch the tab title: once the page heading is translated, the title follows it
+  let tt = null;
+  const syncTitle = () => { const h1 = document.querySelector('main h1'), co = ml(S.company_name); if (h1 && AR_RE.test(document.title) && !AR_RE.test(h1.innerText)) document.title = h1.innerText.trim() + (AR_RE.test(co) ? '' : ' | ' + co); };
+  new MutationObserver(() => { clearTimeout(tt); tt = setTimeout(syncTitle, 300); }).observe(document.body, { childList: true, subtree: true, characterData: true });
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.tagName !== 'FONT' && !n.closest('font,.skiptranslate,#goog-gt-tt')) markNoTranslate(n); }).observe(document.body, { childList: true, subtree: true });
   window.googleTranslateElementInit = () => { try { new google.translate.TranslateElement({ pageLanguage: 'auto', includedLanguages: lang, autoDisplay: false }, 'gt-el'); } catch {} };
   document.body.append(h('div', { id: 'gt-el', hidden: true }), h('script', { src: 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit', async: true }));
