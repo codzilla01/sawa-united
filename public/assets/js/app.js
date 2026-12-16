@@ -105,7 +105,7 @@ const state = (kind) => kind === 'loading' ? h('div', { class: 'state' }, h('div
 function ph(sec) { return h('div', { class: 'ph' }, icon(sec)); }
 // A file the DB still points to can be missing on disk (e.g. after a data restore with no binaries) — fall back to the placeholder rather than showing a broken-image icon.
 // card-sized copy of an uploaded photo when the server has one (it falls back to the original by itself)
-const small = src => (/^\/uploads\/[a-f0-9]{24}\.(png|jpe?g)$/.test(src || '') ? src + '?w=640' : src);
+const small = src => (/^\/uploads\/[a-f0-9]{24}\.(png|jpe?g)$/.test(src || '') ? src.replace('/uploads/', '/uploads/w640/') : src);
 function cardImg(src, alt, sec, w, hh) {
   const el = h('img', { src: small(src), alt, loading: 'lazy', decoding: 'async', width: w, height: hh, onerror: () => el.replaceWith(ph(sec)) });
   return el;

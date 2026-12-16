@@ -71,7 +71,7 @@ async function readJson(req, limit = 1024 * 1024) {
 }
 
 // Heavy photos can have lighter copies next to them: NAME.opt.jpg (max 1600px wide) and NAME.w640.jpg (card size).
-// A request for NAME.png/jpg gets the card copy with ?w=640, else the 1600px copy, else the original file.
+// A request for /uploads/w640/NAME.png gets the card copy, a request for /uploads/NAME.png the 1600px copy, else the original file.
 const HASHED_IMG = /^([a-f0-9]{24})\.(png|jpe?g)$/;
 function lighterImage(file, w) {
   const m = HASHED_IMG.exec(path.basename(file)); if (!m) return file;
@@ -453,8 +453,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname.startsWith('/assets/')) { const f = safeJoin(path.join(ROOT, 'public', 'assets'), pathname.slice(8)); return f ? serveFile(req, res, f, /\.(js|css)$/.test(f) ? 'no-cache' : 'public, max-age=3600') : send(req, res, 404, 'Not found'); }
     if (pathname.startsWith('/uploads/')) {
-      let f = safeJoin(UPLOAD_DIR, pathname.slice(9));
-      if (f) f = lighterImage(f, new URL(req.url, 'http://x').searchParams.get('w')); // a lighter copy of a heavy photo, when one exists
+      const card = pathname.startsWith('/uploads/w640/'); // /uploads/w640/NAME = card-size copy (in the path, because proxies may ignore query strings)
+      let f = safeJoin(UPLOAD_DIR, pathname.slice(card ? 14 : 9));
+      if (f) f = lighterImage(f, card ? '640' : ''); // a lighter copy of a heavy photo, when one exists
       return f ? serveFile(req, res, f, 'public, max-age=2592000, immutable') : send(req, res, 404, 'Not found');
     }
     if (pathname === '/robots.txt') return send(req, res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${SITE_URL || 'http://' + req.headers.host}/sitemap.xml\n`, { 'Content-Type': MIME['.txt'] });
