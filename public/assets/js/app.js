@@ -473,7 +473,7 @@ function buildFooter() {
   footEl = h('footer', { class: 'ftr' }, h('div', { class: 'wrap' }, h('div', { class: 'cols' },
     h('div', null, h('img', { src: S.logo || '/assets/img/logo.png', onerror: logoFallback, alt: ml(S.company_name), height: 80, style: 'height:80px;width:auto;margin-bottom:12px' }), h('p', { style: 'color:var(--silver);margin:0 0 14px' }, ml(S.tagline)), waButton(t('msg.general', { company: ml(S.company_name) }))),
     h('div', null, h('h4', null, t('footer.sections')), h('ul', null, ['cars', 'realestate', 'grains', 'petroleum'].map(s => h('li', null, link(sectionPath(s), '', t('nav.' + s)))))),
-    h('div', null, h('h4', null, t('footer.about')), h('ul', null, ml(S.hq) ? h('li', null, `${t('footer.hq')}: ${ml(S.hq)}`) : null, S.phone ? h('li', null, `${t('footer.phone')}: `, h('a', { href: 'tel:' + S.phone.replace(/[^\d+]/g, ''), dir: 'ltr' }, S.phone)) : null, S.email ? h('li', null, h('a', { href: 'mailto:' + S.email }, S.email)) : null),
+    h('div', null, h('h4', null, t('footer.about')), h('ul', null, ml(S.hq) ? h('li', null, `${t('footer.hq')}: ${ml(S.hq)}`) : null, [S.phone, S.phone2].filter(Boolean).map((ph, i) => h('li', null, i === 0 ? `${t('footer.phone')}: ` : '', h('a', { href: 'tel:' + ph.replace(/[^\d+]/g, ''), dir: 'ltr' }, ph))), S.email ? h('li', null, h('a', { href: 'mailto:' + S.email }, S.email)) : null),
       socials.length ? h('div', { class: 'social-row' }, socials.map(([k, n]) => h('a', { href: S['social_' + k], target: '_blank', rel: 'noopener noreferrer', 'aria-label': n, class: 'social-btn' }, socialIcon(k)))) : null)),
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${ml(S.company_name)}. ${t('footer.rights')}`)));
 }

@@ -172,19 +172,32 @@ function renderShell(req, m) {
   const [, lang, slug, id] = m;
   const s = getSettings(db);
   const company = ml(s.company_name, lang);
-  let title = company, desc = ml(s.seo_description, lang), image = s.hero_image || s.logo || '';
+  let title = company, desc = ml(s.seo_description, lang), image = s.logo || s.hero_image || ''; // the logo is a light file, good for link previews
+  let itemLd = null;
   if (slug) {
     const [sec, itype] = SLUG[slug];
     title = `${ml(SEC_TITLES[sec], lang)} | ${company}`;
     if (id) {
       const it = qItem.get(Number(id));
-      if (it && it.type === itype) { const d = JSON.parse(it.data); title = `${ml(d.name || d.title, lang)} | ${company}`; desc = ml(d.description, lang).slice(0, 160) || desc; image = (d.images && d.images[0]) || image; }
+      if (it && it.type === itype) { const d = JSON.parse(it.data); title = `${ml(d.name || d.title, lang)} | ${company}`; desc = ml(d.description, lang).slice(0, 160) || desc; image = (d.images && d.images[0]) || image; itemLd = { name: ml(d.name || d.title, lang), d }; }
     }
   }
   const base = SITE_URL || `http://${req.headers.host}`;
   const tail = (slug ? '/' + slug : '') + (slug && id ? '/' + id : '');
   const alts = LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${esc(base + '/' + l + tail)}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${esc(base + '/ar' + tail)}">`;
-  const head = `<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${esc(base + '/' + lang + tail)}">${alts}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website">${image ? `<meta property="og:image" content="${esc(base + image)}">` : ''}`;
+  const abs = u => (u && /^\//.test(u) ? base + u : u || undefined);
+  const sameAs = Object.keys(s).filter(k => k.startsWith('social_') && s[k]).map(k => s[k]);
+  const tel = [s.phone, s.phone2].filter(Boolean).map(p => String(p).replace(/[^\d+]/g, ''));
+  const org = { '@type': 'Organization', '@id': base + '/#org', name: company, url: base + '/' + lang, logo: abs(s.logo), email: s.email || undefined, telephone: tel.length ? tel : undefined, address: ml(s.hq, lang) ? { '@type': 'PostalAddress', streetAddress: ml(s.hq, lang) } : undefined, sameAs: sameAs.length ? sameAs : undefined };
+  const graph = [org, { '@type': 'WebSite', url: base + '/' + lang, name: company, inLanguage: lang, publisher: { '@id': base + '/#org' } }];
+  if (slug) {
+    const crumbs = [[ml({ ar: 'الرئيسية', en: 'Home', fr: 'Accueil' }, lang), base + '/' + lang], [ml(SEC_TITLES[SLUG[slug][0]], lang), base + '/' + lang + '/' + slug]];
+    if (itemLd) crumbs.push([itemLd.name, base + '/' + lang + tail]);
+    graph.push({ '@type': 'BreadcrumbList', itemListElement: crumbs.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: url })) });
+    if (itemLd) { const d = itemLd.d; graph.push({ '@type': 'Product', name: itemLd.name, description: desc || undefined, image: (d.images || []).slice(0, 6).map(abs), brand: d.brand ? { '@type': 'Brand', name: String(d.brand) } : undefined, url: base + '/' + lang + tail, offers: d.price ? { '@type': 'Offer', price: String(d.price), priceCurrency: d.currency || undefined, availability: d.status === 'available' ? 'https://schema.org/InStock' : undefined } : undefined }); }
+  }
+  const ld = `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>`;
+  const head = `<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${esc(base + '/' + lang + tail)}">${alts}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website"><meta property="og:site_name" content="${esc(company)}"><meta property="og:locale" content="${lang === 'ar' ? 'ar_AR' : lang === 'fr' ? 'fr_FR' : 'en_US'}"><meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}"><meta name="twitter:title" content="${esc(title)}">${image ? `<meta property="og:image" content="${esc(base + image)}"><meta property="og:image:alt" content="${esc(company)}"><meta name="twitter:image" content="${esc(base + image)}">` : ''}${ld}`;
   return SHELL.replace('<!--HEAD-->', head).replace('<html lang="ar" dir="rtl">', `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`);
 }
 
