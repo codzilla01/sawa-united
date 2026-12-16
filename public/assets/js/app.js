@@ -138,7 +138,7 @@ function gallery(images, white, sec) {
 function crumbs(sec, name) {
   return h('nav', { class: 'crumb wrap', 'aria-label': 'breadcrumb' }, link(L('/'), '', t('nav.home')), ' / ', name ? link(sectionPath(sec), '', t('nav.' + sec)) : t('nav.' + sec), name ? ' / ' + name : '');
 }
-function pageHead(sec, title, sub) { return h('section', { class: 'sec' }, h('div', { class: 'wrap' }, h('div', { class: 'sechead' }, h('div', null, h('div', { class: 'kicker' }, t('nav.' + sec)), h('h2', null, title), sub ? h('p', { class: 'sub' }, sub) : null)))); }
+function pageHead(sec, title, sub) { return h('section', { class: 'sec' }, h('div', { class: 'wrap' }, h('div', { class: 'sechead' }, h('div', null, h('div', { class: 'kicker' }, t('nav.' + sec)), h('h1', null, title), sub ? h('p', { class: 'sub' }, sub) : null)))); }
 
 /* ---------- cards ---------- */
 function carCard(c) {
@@ -436,7 +436,7 @@ function autoTranslate() {
   document.body.append(h('div', { id: 'gt-el', hidden: true }), h('script', { src: 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit', async: true }));
 }
 function logoFallback(e) { const i = e.currentTarget; if (!i.src.endsWith('/assets/img/logo.png')) i.src = '/assets/img/logo.png'; }
-function page404() { setMeta(t('common.notfound')); return h('div', { class: 'wrap state' }, h('h2', null, t('common.notfound')), link(L('/'), 'btn btn-gold', t('common.home'))); }
+function page404() { setMeta(t('common.notfound')); return h('div', { class: 'wrap state' }, h('h1', null, t('common.notfound')), link(L('/'), 'btn btn-gold', t('common.home'))); }
 
 /* ---------- layout, header, footer ---------- */
 let navEl, pageEl, footEl, hdrEl;
