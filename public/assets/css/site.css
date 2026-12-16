@@ -214,3 +214,7 @@ button.tile{font:inherit;color:inherit;text-align:start;padding:0;cursor:pointer
 }
 /* phones: footer links and breadcrumbs get finger-sized tap areas (about 44px) without changing how they look */
 @media(max-width:760px){.ftr ul{gap:0}.ftr li a{display:inline-block;padding:10px 0;min-height:44px;box-sizing:border-box}.crumb a{display:inline-block;padding:11px 2px;margin:-11px 0}}
+
+/* in-browser translation (English/French pages): hide Google's bar, tooltips and highlights */
+.goog-te-banner-frame,iframe.skiptranslate,body>.skiptranslate,#goog-gt-tt,.goog-te-balloon-frame,.VIpgJd-ZVi9od-ORHb-OEVmcd,.VIpgJd-ZVi9od-aZ2wEe-wOHMyf{display:none!important}
+html,body{top:0!important}.goog-text-highlight{background:none!important;box-shadow:none!important}

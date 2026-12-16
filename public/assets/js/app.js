@@ -403,6 +403,31 @@ function foldFilters(bar, f) {
   const update = () => { const on = Object.values(f).filter(v => v !== '').length; tog.textContent = FILTER_TXT[lang] + (on ? ` (${num(on)})` : ''); };
   return { tog, update };
 }
+// Automatic translation in the visitor's browser: on the English and French pages, any text that exists only in
+// Arabic (ml() falls back to Arabic) is translated by Google Translate into the page language. Text already in the
+// page language is left as is. The Arabic pages load nothing external.
+// Only text that is still in Arabic is sent for translation. Everything else (the page's own English/French text,
+// brand names, numbers) is marked translate="no", so the translator cannot reword it ("Ville" became "Serait",
+// "Kia" became "Okay"). Re-run on every change since the pages are drawn by script.
+const AR_RE = /[\u0600-\u06FF]/;
+function markNoTranslate(root) {
+  for (const el of root.querySelectorAll ? [root, ...root.querySelectorAll('*')] : []) {
+    if (el.nodeType !== 1 || el.tagName === 'FONT' || el.closest('font') || el.closest('[translate=no]') !== el && el.closest('[translate=no]')) continue; // FONT: the translator's own wrappers
+    // only elements that hold text themselves: a container may still receive Arabic content later
+    const holdsText = [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim()) || el.tagName === 'SELECT';
+    if (holdsText && !AR_RE.test(el.textContent || '')) el.setAttribute('translate', 'no');
+  }
+}
+function autoTranslate() {
+  const host = location.hostname, past = 'expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  if (lang === 'ar') { document.cookie = 'googtrans=; ' + past; document.cookie = 'googtrans=; domain=.' + host + '; ' + past; return; }
+  document.cookie = `googtrans=/auto/${lang}; path=/`;
+  if (window.googleTranslateElementInit) return;
+  markNoTranslate(document.body);
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.tagName !== 'FONT' && !n.closest('font,.skiptranslate,#goog-gt-tt')) markNoTranslate(n); }).observe(document.body, { childList: true, subtree: true });
+  window.googleTranslateElementInit = () => { try { new google.translate.TranslateElement({ pageLanguage: 'auto', includedLanguages: lang, autoDisplay: false }, 'gt-el'); } catch {} };
+  document.body.append(h('div', { id: 'gt-el', hidden: true }), h('script', { src: 'https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit', async: true }));
+}
 function logoFallback(e) { const i = e.currentTarget; if (!i.src.endsWith('/assets/img/logo.png')) i.src = '/assets/img/logo.png'; }
 function page404() { setMeta(t('common.notfound')); return h('div', { class: 'wrap state' }, h('h2', null, t('common.notfound')), link(L('/'), 'btn btn-gold', t('common.home'))); }
 
@@ -565,7 +590,7 @@ window.addEventListener('popstate', route);
   document.cookie = `lang=${lang}; path=/; max-age=31536000; SameSite=Lax`;
   const root = $('#root');
   try { const b = await api('/api/public/bootstrap'); S = b.settings; OV = b.translations || {}; } catch { root.replaceChildren(state('error')); return; }
-  buildHeader(); buildFooter();
+  buildHeader(); buildFooter(); autoTranslate();
   pageEl = h('main', { class: 'page', id: 'main' });
   root.replaceChildren(h('a', { class: 'skip', href: '#main' }, '↓'), hdrEl, pageEl, footEl, waFloat());
   route();

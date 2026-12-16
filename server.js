@@ -37,6 +37,10 @@ const SEC_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 };
+// Public pages may load Google's in-browser translation (English/French pages translate Arabic-only content).
+// The admin panel and everything else keep the strict policy above.
+const GT = 'https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com https://www.gstatic.com';
+const PUBLIC_CSP = "default-src 'self'; img-src 'self' data: blob: https://www.gstatic.com https://www.google.com https://translate.google.com https://fonts.gstatic.com; media-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com " + GT + "; font-src 'self' https://fonts.gstatic.com; script-src 'self' " + GT + "; connect-src 'self' " + GT + "; frame-src " + GT + "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 const clientIp = req => (TRUST_PROXY && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress) || '';
 const parseCookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(c => c.trim().split(/=(.*)/s).slice(0, 2)).filter(x => x[0]));
 
@@ -438,7 +442,7 @@ const server = http.createServer(async (req, res) => {
     const m = pathname.match(ROUTE_RE);
     const status = m ? 200 : 404;
     const mm = m || [null, 'ar'];
-    return send(req, res, status, renderShell(req, mm), { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
+    return send(req, res, status, renderShell(req, mm), { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache', 'Content-Security-Policy': PUBLIC_CSP });
   } catch (e) {
     if (!res.headersSent) fail(req, res, e.status || 500, e.status ? e.message : 'server error');
     if (!e.status) console.error(e);
