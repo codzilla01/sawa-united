@@ -327,7 +327,7 @@ async function pageProperty(id) {
       h('div', { class: 'specs' }, spec(t('f.type'), optLabel(p.ptype)), spec(t('f.size'), p.size ? `${num(p.size)} ${t('f.sqm')}` : ''), spec(t('f.country'), optLabel(p.country)), spec(t('f.city'), ml(p.city)), spec(t('f.district'), ml(p.district)), spec(t('f.bedrooms'), p.bedrooms), spec(t('f.bathrooms'), p.bathrooms)),
       h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.property', { name: ml(p.title) }), { section: 'realestate', itemType: 'property', itemId: p.id })),
       textBlock(t('f.description'), p.description), listBlock(t('f.details'), p.details),
-      p.videos && p.videos.length ? h('div', { class: 'vids' }, h('h3', null, t('common.videos')), p.videos.map(v => h('video', { src: v, controls: true, preload: 'metadata', playsinline: true }))) : null)));
+      p.videos && p.videos.length ? h('div', { class: 'vids' }, h('h3', null, t('common.videos')), p.videos.map(propVideo)) : null)));
 }
 
 async function pageGrains() {
@@ -385,6 +385,13 @@ async function pageService(id) {
       rts.length ? h('div', null, h('h3', null, t('pe.routes')), h('div', { style: 'display:grid;gap:12px' }, rts.map(r => routeCard(r, 'petroleum')))) : null)));
 }
 
+// Property video: once its real size is known, the box takes the video's own shape (portrait or landscape),
+// as wide as the screen allows but never taller than the visible screen, so it is never stretched or cropped.
+function propVideo(src) {
+  const v = h('video', { src, controls: true, preload: 'metadata', playsinline: true, 'webkit-playsinline': true });
+  v.addEventListener('loadedmetadata', () => { if (v.videoWidth && v.videoHeight) v.style.setProperty('--ar', v.videoWidth / v.videoHeight); });
+  return h('div', { class: 'vid' }, v);
+}
 function page404() { setMeta(t('common.notfound')); return h('div', { class: 'wrap state' }, h('h2', null, t('common.notfound')), link(L('/'), 'btn btn-gold', t('common.home'))); }
 
 /* ---------- layout, header, footer ---------- */

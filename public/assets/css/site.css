@@ -194,4 +194,5 @@ button.tile{font:inherit;color:inherit;text-align:start;padding:0;cursor:pointer
 }
 @media(prefers-reduced-motion:reduce){.act-panel{animation:none}}
 
-.vids{margin-top:24px}.vids video{width:100%;max-height:70vh;border-radius:14px;background:#000;margin:0 0 14px;display:block;box-shadow:var(--sh-2)}
+.vids{margin-top:24px}.vids .vid{margin:0 0 14px;display:flex;justify-content:center}
+.vids video{--ar:16/9;display:block;aspect-ratio:var(--ar);width:min(100%,calc(80vh * var(--ar)));width:min(100%,calc(80svh * var(--ar)));height:auto;max-width:100%;object-fit:contain;border-radius:14px;background:#000;box-shadow:var(--sh-2)}
