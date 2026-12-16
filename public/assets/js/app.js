@@ -345,7 +345,8 @@ async function pageGrains() {
       out.replaceChildren(res.length ? grid(res.map(prodCard)) : state('empty'));
     };
     const rts = routes.filter(r => r.section === 'grains');
-    holder.replaceChildren(h('h2', { style: 'margin-top:0' }, t('gr.products')), chips, out, rts.length ? h('div', { style: 'margin-top:40px' }, h('h2', null, t('gr.routes')), h('div', { class: 'grid' }, rts.map(r => routeCard(r, 'grains')))) : null);
+    // replaceChildren() prints null as the text "null", so empty parts are dropped first
+    holder.replaceChildren(...[h('h2', { style: 'margin-top:0' }, t('gr.products')), chips, out, rts.length ? h('div', { style: 'margin-top:40px' }, h('h2', null, t('gr.routes')), h('div', { class: 'grid' }, rts.map(r => routeCard(r, 'grains')))) : null].filter(Boolean));
     draw();
   }).catch(() => holder.replaceChildren(state('error')));
   return root;
@@ -371,8 +372,8 @@ async function pagePetroleum() {
   const root = h('div', null, pageHead('petroleum', t('pe.title'), t('pe.sub')), h('section', { class: 'sec', style: 'padding-top:0' }, holder));
   Promise.all([items('petservice'), items('route')]).then(([svcs, routes]) => {
     const rts = routes.filter(r => r.section === 'petroleum');
-    holder.replaceChildren(svcs.length ? h('div', null, h('h2', { style: 'margin-top:0' }, t('pe.services')), grid(svcs.map(svcCard))) : state('empty'),
-      rts.length ? h('div', { style: 'margin-top:40px' }, h('h2', null, t('pe.routes')), h('div', { class: 'grid' }, rts.map(r => routeCard(r, 'petroleum')))) : null);
+    holder.replaceChildren(...[svcs.length ? h('div', null, h('h2', { style: 'margin-top:0' }, t('pe.services')), grid(svcs.map(svcCard))) : state('empty'),
+      rts.length ? h('div', { style: 'margin-top:40px' }, h('h2', null, t('pe.routes')), h('div', { class: 'grid' }, rts.map(r => routeCard(r, 'petroleum')))) : null].filter(Boolean));
   }).catch(() => holder.replaceChildren(state('error')));
   return root;
 }

@@ -40,12 +40,12 @@ const SEC_HEADERS = {
 // Public pages may load Google's in-browser translation (English/French pages translate Arabic-only content).
 // The admin panel and everything else keep the strict policy above.
 const GT = 'https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com https://www.gstatic.com';
-const PUBLIC_CSP = "default-src 'self'; img-src 'self' data: blob: https://www.gstatic.com https://www.google.com https://translate.google.com https://fonts.gstatic.com; media-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com " + GT + "; font-src 'self' https://fonts.gstatic.com; script-src 'self' " + GT + "; connect-src 'self' " + GT + "; frame-src " + GT + "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+const PUBLIC_CSP = "default-src 'self'; img-src 'self' data: blob: https://www.google.com https://fonts.gstatic.com " + GT + "; media-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com " + GT + "; font-src 'self' https://fonts.gstatic.com; script-src 'self' " + GT + "; connect-src 'self' " + GT + "; frame-src 'self' " + GT + "; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
 const clientIp = req => (TRUST_PROXY && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress) || '';
 const parseCookies = req => Object.fromEntries(String(req.headers.cookie || '').split(';').map(c => c.trim().split(/=(.*)/s).slice(0, 2)).filter(x => x[0]));
 
 function send(req, res, status, body, headers = {}) {
-  const h = { ...SEC_HEADERS, ...headers };
+  const h = { ...SEC_HEADERS, ...(SECURE ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}), ...headers }; // HTTPS only: browsers always use https afterwards
   let buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
   const type = String(h['Content-Type'] || '');
   if (buf.length > 1024 && /text|json|javascript|xml|svg/.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
