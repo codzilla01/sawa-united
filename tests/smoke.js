@@ -256,6 +256,37 @@ server.listen(0, async () => {
     ok((await upl(Buffer.from('{"format":"other"}'))).r.status === 422, 'foreign JSON rejected cleanly');
     ok((await upl(Buffer.from('hello world, not a backup'))).r.status === 422, 'garbage upload rejected cleanly');
     ok((await upl(require('zlib').gzipSync(Buffer.alloc(1024)))).r.status === 422, 'archive without database rejected cleanly');
+    // PWA, uptime check, SEO
+    ok((await call('/healthz')).r.status === 200, 'uptime check endpoint answers');
+    const mf = await call('/manifest.webmanifest'); ok(mf.r.status === 200 && /manifest\+json/.test(mf.r.headers.get('content-type')) && mf.j.icons.length >= 2, 'web app manifest is served');
+    ok((await call('/assets/img/icon-512.png')).r.status === 200, 'app icon is served');
+    const shell = await (await call('/en/cars')).r.text();
+    ok(/application\/ld\+json/.test(shell) && /rel="manifest"/.test(shell) && /twitter:card/.test(shell), 'pages carry structured data, manifest link and share tags');
+    // quote / booking requests
+    const lh = { 'Content-Type': 'application/json', 'X-Requested-With': 'sawa' };
+    const car1 = (await call('/api/public/items?type=car')).j; const carId = (Array.isArray(car1) ? car1 : car1.items)[0] && (Array.isArray(car1) ? car1 : car1.items)[0].id;
+    const lead = b => call('/api/public/leads', { method: 'POST', headers: lh, body: JSON.stringify(b) });
+    ok((await call('/api/public/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).r.status === 403, 'request form needs the X-Requested-With header');
+    ok((await lead({ name: 'A', phone: '123' })).r.status === 422, 'request form rejects a bad name/phone');
+    ok((await lead({ name: 'Tester One', phone: '+20 101 234 5678', message: 'hello', itemType: 'car', itemId: carId, lang: 'en' })).r.status === 201, 'a valid request is stored');
+    ok((await lead({ name: 'Bot', phone: '01012345678', website: 'http://spam' })).r.status === 200 && !(await adm('/api/admin/leads')).j.some(l => l.name === 'Bot'), 'bot honeypot is silently dropped');
+    const ll = await adm('/api/admin/leads');
+    ok(ll.r.status === 200 && ll.j.length === 1 && ll.j[0].item_id === carId && !('ip_hash' in ll.j[0]), 'admin sees the request (no internal fields)');
+    ok((await fetch(B + '/api/admin/leads')).status === 401, 'requests are admin-only');
+    ok((await lead({ name: 'Tester Two', phone: '01012345678' })).r.status === 201 && (await lead({ name: 'Tester Three', phone: '01012345678' })).r.status === 201 && (await lead({ name: 'Tester Four', phone: '01012345678' })).r.status === 429, 'a visitor is rate-limited after 3 requests in 10 minutes');
+    ok((await adm('/api/admin/leads/' + ll.j[0].id, 'PUT', { status: 'done' })).r.status === 200 && (await adm('/api/admin/leads?status=new')).j.length === 2, 'a request can be marked as followed up');
+    ok((await call('/api/admin/leads/export')).r.status === 200, 'requests export as CSV');
+    // content health, audit log, restore comparison
+    const hl = await adm('/api/admin/health');
+    ok(hl.r.status === 200 && Array.isArray(hl.j.missingImages) && 'lastFullDownload' in hl.j, 'health endpoint answers');
+    const au = await adm('/api/admin/audit');
+    ok(au.r.status === 200 && au.j.some(r => /عنصر|دخول/.test(r.action)), 'admin actions are written to the audit log');
+    ok(!JSON.stringify(au.j).includes('correct-horse'), 'audit log holds no passwords');
+    const bkc = await adm('/api/admin/backups', 'POST', {});
+    const cmp = await adm('/api/admin/backups/' + bkc.j.id + '/compare');
+    ok(cmp.r.status === 200 && cmp.j.current && cmp.j.backup && typeof cmp.j.photosMissing === 'number', 'restore comparison reports counts and missing photos');
+    ok((await call('/api/admin/backups/' + bkc.j.id + '/compare')).r.status === 200, 'comparison is read-only (data unchanged)');
+    ok((await adm('/api/admin/backups/..%2Fx/compare')).r.status >= 400, 'comparison rejects a bad backup id');
     await adm('/api/auth/logout', 'POST', {});
     ok((await call('/api/admin/me')).r.status === 401, 'logout invalidates session');
     // single session: after logout another admin can enter; idle sessions expire

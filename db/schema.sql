@@ -37,6 +37,30 @@ CREATE TABLE IF NOT EXISTS sessions(
   expires_at INTEGER NOT NULL
 );
 
+-- Who changed what and when (admin write actions only; no request bodies, no secrets).
+CREATE TABLE IF NOT EXISTS audit(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL DEFAULT (datetime('now')),
+  actor TEXT, ip TEXT, action TEXT NOT NULL, detail TEXT, ok INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit(ts);
+
+-- Quote / booking requests sent from the public site (the visitor's name and phone are personal data: admin only).
+CREATE TABLE IF NOT EXISTS leads(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL DEFAULT (datetime('now')),
+  kind TEXT NOT NULL DEFAULT 'quote',
+  item_type TEXT, item_id INTEGER, item_title TEXT,
+  name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT, message TEXT,
+  date_from TEXT, date_to TEXT, lang TEXT,
+  status TEXT NOT NULL DEFAULT 'new',
+  ip_hash TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_leads_ts ON leads(ts);
+
+-- Small private runtime notes (never sent to the public site), e.g. when a full backup was last downloaded.
+CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
 CREATE TABLE IF NOT EXISTS login_attempts(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ip TEXT, username TEXT, ts INTEGER NOT NULL, ok INTEGER NOT NULL

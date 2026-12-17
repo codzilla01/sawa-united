@@ -40,7 +40,7 @@ const backups = createBackups(db, { dir: path.resolve(process.env.BACKUP_DIR || 
 if (!process.env.SAWA_NO_LISTEN) backups.schedule();
 
 /* ---------- helpers ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.webm': 'video/webm', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
+const MIME = { '.webmanifest': 'application/manifest+json; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.webm': 'video/webm', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
 const SEC_HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -150,7 +150,7 @@ function stats(q) {
     else if (r.type === 'wa') { series.wa[i] += r.c; if (series.waBySection[r.section]) series.waBySection[r.section][i] += r.c; }
   }
   const sum = a => a.reduce((x, y) => x + y, 0);
-  const totals = { views: sum(series.views), wa: sum(series.wa), detail: 0 };
+  const totals = { views: sum(series.views), wa: sum(series.wa), detail: 0, leads: db.prepare("SELECT COUNT(*) c FROM leads WHERE ts>=? AND ts<date(?,'+1 day')").get(from, to).c };
   for (const s of SECTIONS) totals[s] = sum(series.bySection[s]);
   totals.detail = db.prepare("SELECT COUNT(*) c FROM events WHERE type='view' AND item_id IS NOT NULL AND ts>=? AND ts<date(?,'+1 day')").get(from, to).c;
   const top = {};
@@ -186,18 +186,26 @@ const SLUG = { cars: ['cars', 'car'], 'real-estate': ['realestate', 'property'],
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ml = (o, l) => (o && (o[l] || o.ar || o.en || o.fr)) || '';
 
+// A description for items that have none, built from their own fields (so every page has a different one)
+function autoDesc(d, itype, lang, company) {
+  const nm = ml(d.name || d.title, lang); if (!nm) return '';
+  const bits = [d.brand, d.model, d.year, ml(d.district, lang), ml(d.city, lang), d.size ? d.size + ' m²' : ''].filter(Boolean);
+  const tail = { ar: ' على سوا يونايتد', en: ' at ', fr: ' chez ' }[lang];
+  return (nm + (bits.length ? ' — ' + bits.join(' · ') : '') + (lang === 'ar' ? tail : tail + company)).slice(0, 160);
+}
 function renderShell(req, m) {
   const [, lang, slug, id] = m;
   const s = getSettings(db);
   const company = ml(s.company_name, lang);
   let title = company, desc = ml(s.seo_description, lang), image = s.logo || s.hero_image || ''; // the logo is a light file, good for link previews
+  if (slug && !id) image = s['img_' + SLUG[slug][0]] || image; // a section page previews with its own section picture
   let itemLd = null;
   if (slug) {
     const [sec, itype] = SLUG[slug];
     title = `${ml(SEC_TITLES[sec], lang)} | ${company}`;
     if (id) {
       const it = qItem.get(Number(id));
-      if (it && it.type === itype) { const d = JSON.parse(it.data); title = `${ml(d.name || d.title, lang)} | ${company}`; desc = ml(d.description, lang).slice(0, 160) || desc; image = (d.images && d.images[0]) || image; itemLd = { name: ml(d.name || d.title, lang), d }; }
+      if (it && it.type === itype) { const d = JSON.parse(it.data); title = `${ml(d.name || d.title, lang)} | ${company}`; desc = ml(d.description, lang).replace(/\s+/g, ' ').slice(0, 160) || autoDesc(d, itype, lang, company) || desc; image = (d.images && d.images[0]) || image; itemLd = { name: ml(d.name || d.title, lang), d }; }
     }
   }
   const base = SITE_URL || `http://${req.headers.host}`;
@@ -268,6 +276,7 @@ route('POST', /^\/api\/auth\/enter$/, async (req, res, ctx) => {
   if (auth.session(ctx.token)) return json(req, res, 200, { ok: true }); // this browser is already the active admin
   let code; try { const b = await readJson(req, 256); code = b && typeof b.code === 'string' ? b.code : undefined; } catch {} // body is optional (plain hold-logo has none)
   const r = auth.enter(code, clientIp(req));
+  if (!r.error || r.error === 'bad_code' || r.error === 'locked') { try { insAudit.run('admin', clientIp(req), r.error ? 'محاولة دخول فاشلة' : 'دخول الإدارة', r.error || null, r.error ? 0 : 1); } catch {} }
   if (r.error) return fail(req, res, r.error === 'busy' ? 409 : r.error === 'locked' ? 429 : 401, r.error);
   json(req, res, 200, { ok: true }, { 'Set-Cookie': `sid=${r.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${r.maxAge}${SECURE ? '; Secure' : ''}` });
 });
@@ -397,9 +406,11 @@ route('GET', /^\/api\/admin\/backups$/, (req, res) => json(req, res, 200, { busy
 route('POST', /^\/api\/admin\/backups$/, async (req, res) => json(req, res, 201, await backups.create('manual')), { admin: true });
 route('POST', /^\/api\/admin\/backups\/upload$/, async (req, res) => json(req, res, 201, await backups.importUpload(req, 2 * 1024 * 1024 * 1024)), { admin: true });
 route('DELETE', /^\/api\/admin\/backups\/([\w-]+)$/, async (req, res, { params }) => { await backups.remove(params[0]); json(req, res, 200, { ok: true }); }, { admin: true });
+route('GET', /^\/api\/admin\/backups\/([\w-]+)\/compare$/, (req, res, { params }) => json(req, res, 200, backups.compare(params[0])), { admin: true });
 route('POST', /^\/api\/admin\/backups\/([\w-]+)\/restore$/, async (req, res, { params }) => json(req, res, 200, await backups.restore(params[0])), { admin: true });
 route('GET', /^\/api\/admin\/backups\/([\w-]+)\/download$/, async (req, res, { params, query }) => {
   const id = params[0]; if (!backups.list().some(b => b.id === id)) return fail(req, res, 404, 'not found');
+  if (query.get('full') !== '0') db.prepare("INSERT INTO meta(key,value) VALUES('last_full_download',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(new Date().toISOString()); // for the reminder
   const full = query.get('full') !== '0';
   res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/gzip', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="sawa-backup-${id}${full ? '' : '-db'}.tar.gz"` });
   await backups.stream(id, res, { full });
@@ -433,6 +444,81 @@ function sitemap(req) {
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
 }
 
+/* ---------- quote / booking requests ---------- */
+const LEAD_TYPES = { car: 'cars', property: 'realestate', product: 'grains', petservice: 'petroleum' };
+const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, n);
+const ipHash = ip => crypto.createHash('sha256').update('sawa-lead:' + ip).digest('hex').slice(0, 16);
+route('POST', /^\/api\/public\/leads$/, async (req, res) => {
+  const b = await readJson(req, 8 * 1024);
+  if (b.website) return json(req, res, 200, { ok: true }); // hidden field that only bots fill in
+  const name = clip(b.name, 80), phone = clip(b.phone, 30), email = clip(b.email, 120), message = clip(b.message, 1000);
+  if (name.length < 2 || !/^\+?[\d\s().-]{7,20}$/.test(phone) || phone.replace(/\D/g, '').length < 7 || (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))) return fail(req, res, 422, 'invalid');
+  const h = ipHash(clientIp(req));
+  const recent = db.prepare("SELECT COUNT(*) c FROM leads WHERE ip_hash=? AND ts>datetime('now','-10 minutes')").get(h).c, today = db.prepare("SELECT COUNT(*) c FROM leads WHERE ip_hash=? AND ts>datetime('now','-1 day')").get(h).c;
+  if (recent >= 3 || today >= 10) return fail(req, res, 429, 'too many');
+  let itemType = null, itemId = null, title = null;
+  if (LEAD_TYPES[b.itemType] && Number(b.itemId) > 0) { const it = qItem.get(Number(b.itemId)); if (it && it.type === b.itemType) { itemType = b.itemType; itemId = it.id; try { const d = JSON.parse(it.data); title = clip(ml(d.name || d.title, 'ar'), 120); } catch {} } }
+  const date = v => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 16) : null);
+  const kind = b.kind === 'booking' ? 'booking' : 'quote';
+  const r = db.prepare('INSERT INTO leads(kind,item_type,item_id,item_title,name,phone,email,message,date_from,date_to,lang,ip_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(kind, itemType, itemId, title, name, phone, email || null, message || null, date(b.from), date(b.to), LANGS.includes(b.lang) ? b.lang : null, h);
+  json(req, res, 201, { ok: true, id: Number(r.lastInsertRowid) });
+});
+route('GET', /^\/api\/admin\/leads$/, (req, res, { query }) => {
+  const st = query.get('status'); const rows = (st === 'new' || st === 'done') ? db.prepare('SELECT * FROM leads WHERE status=? ORDER BY id DESC LIMIT 500').all(st) : db.prepare('SELECT * FROM leads ORDER BY id DESC LIMIT 500').all();
+  json(req, res, 200, rows.map(({ ip_hash, ...r }) => r));
+}, { admin: true });
+route('GET', /^\/api\/admin\/leads\/export$/, (req, res) => {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"';
+  const rows = db.prepare('SELECT * FROM leads ORDER BY id DESC').all();
+  const csv = '\ufeff' + ['id,date,kind,item,name,phone,email,message,from,to,lang,status', ...rows.map(r => [r.id, r.ts, r.kind, r.item_title, r.name, r.phone, r.email, r.message, r.date_from, r.date_to, r.lang, r.status].map(q).join(','))].join('\r\n');
+  send(req, res, 200, csv, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="sawa-requests.csv"', 'Cache-Control': 'no-store' });
+}, { admin: true });
+route('PUT', /^\/api\/admin\/leads\/(\d+)$/, async (req, res, { params }) => {
+  const b = await readJson(req, 1024); const st = b.status === 'done' ? 'done' : 'new';
+  db.prepare('UPDATE leads SET status=? WHERE id=?').run(st, Number(params[0])); json(req, res, 200, { ok: true });
+}, { admin: true });
+route('DELETE', /^\/api\/admin\/leads\/(\d+)$/, (req, res, { params }) => { db.prepare('DELETE FROM leads WHERE id=?').run(Number(params[0])); json(req, res, 200, { ok: true }); }, { admin: true });
+
+/* ---------- audit log + health ---------- */
+const TYPE_AR = { car: 'سيارة', property: 'عقار', product: 'منتج', category: 'تصنيف', route: 'مسار', petservice: 'خدمة بترول', blocked: 'فترة حجز' };
+try { db.prepare("DELETE FROM audit WHERE ts < datetime('now','-180 day')").run(); } catch {}
+const insAudit = db.prepare('INSERT INTO audit(actor,ip,action,detail,ok) VALUES(?,?,?,?,?)');
+function auditLabel(method, pathname) {
+  let m;
+  if ((m = pathname.match(/^\/api\/admin\/items(?:\/(\d+))?$/))) {
+    let what = '';
+    if (m[1]) { const r = db.prepare('SELECT type,data FROM items WHERE id=?').get(Number(m[1])); if (r) { let t = ''; try { const d = JSON.parse(r.data); t = ml(d.name || d.title, 'ar'); } catch {} what = (TYPE_AR[r.type] || r.type) + (t ? ': ' + t : '') + ' (#' + m[1] + ')'; } else what = '#' + m[1]; }
+    return [method === 'POST' ? 'إضافة عنصر' : method === 'DELETE' ? 'حذف عنصر' : 'تعديل عنصر', what];
+  }
+  if ((m = pathname.match(/^\/api\/admin\/backups\/([\w-]+)\/restore$/))) return ['استعادة نسخة احتياطية', m[1]];
+  if ((m = pathname.match(/^\/api\/admin\/backups\/([\w-]+)$/))) return [method === 'DELETE' ? 'حذف نسخة احتياطية' : 'نسخة احتياطية', m[1]];
+  if (pathname === '/api/admin/backups') return ['إنشاء نسخة احتياطية يدوية', ''];
+  if (pathname === '/api/admin/backups/upload') return ['رفع نسخة احتياطية', ''];
+  if ((m = pathname.match(/^\/api\/admin\/leads\/(\d+)$/))) return [method === 'DELETE' ? 'حذف طلب عميل' : 'تحديث حالة طلب عميل', '#' + m[1]];
+  if (pathname === '/api/admin/settings') return ['تعديل إعدادات الموقع', ''];
+  if (pathname === '/api/admin/translations') return ['تعديل الترجمات', ''];
+  if (/^\/api\/admin\/password/.test(pathname)) return ['تغيير كلمة المرور', ''];
+  if (/^\/api\/admin\/2fa/.test(pathname)) return ['المصادقة الثنائية', pathname.split('/').pop()];
+  if (pathname === '/api/admin/import/commit') return ['استيراد من Excel', ''];
+  if (pathname === '/api/auth/logout') return ['تسجيل خروج', ''];
+  return null; // uploads, previews and other noise are not logged
+}
+// every photo the content points to, and whether the file is really there
+function missingImages() {
+  const out = []; const have = n => fs.existsSync(path.join(UPLOAD_DIR, n)) || fs.existsSync(path.join(SEED_UPLOADS, n));
+  const scan = (s, rec) => { for (const f of String(s).match(/\/uploads\/[a-zA-Z0-9]+\.[a-z0-9]+/g) || []) { const n = f.slice(9); if (!have(n)) out.push({ ...rec, file: n }); } };
+  for (const r of db.prepare('SELECT id,type,data FROM items').all()) { let t = ''; try { const d = JSON.parse(r.data); t = ml(d.name || d.title, 'ar'); } catch {} scan(r.data, { type: r.type, id: r.id, title: t }); }
+  for (const r of db.prepare('SELECT key,value FROM settings').all()) scan(r.value, { type: 'settings', id: null, title: r.key });
+  return out;
+}
+route('GET', /^\/api\/admin\/audit$/, (req, res, { query }) => json(req, res, 200, db.prepare('SELECT ts,actor,ip,action,detail,ok FROM audit ORDER BY id DESC LIMIT ?').all(Math.min(500, Number(query.get('limit')) || 200))), { admin: true });
+route('GET', /^\/api\/admin\/health$/, (req, res) => {
+  const m = k => { const r = db.prepare('SELECT value FROM meta WHERE key=?').get(k); return r ? r.value : null; };
+  const list = backups.list();
+  json(req, res, 200, { newLeads: db.prepare("SELECT COUNT(*) c FROM leads WHERE status='new'").get().c, missingImages: missingImages(), lastFullDownload: m('last_full_download'), lastBackup: list[0] ? list[0].created : null, backupCount: list.length });
+}, { admin: true });
+
 /* ---------- server ---------- */
 const server = http.createServer(async (req, res) => {
   try {
@@ -449,8 +535,10 @@ const server = http.createServer(async (req, res) => {
           if (!user) return fail(req, res, 401, 'unauthorized');
           if (method !== 'GET' && req.headers['x-csrf-token'] !== user.csrf) return fail(req, res, 403, 'csrf');
           ctx.user = user;
-        } else if (method === 'POST' && pathname === '/api/auth/enter' && req.headers['x-requested-with'] !== 'sawa') return fail(req, res, 403, 'csrf');
-        return await r.handler(req, res, ctx);
+        } else if (method === 'POST' && (pathname === '/api/auth/enter' || pathname === '/api/public/leads') && req.headers['x-requested-with'] !== 'sawa') return fail(req, res, 403, 'csrf');
+        let lab = null; if (r.admin && method !== 'GET') { try { lab = auditLabel(method, pathname); } catch {} }
+        try { return await r.handler(req, res, ctx); }
+        finally { if (lab) { try { insAudit.run(ctx.user.username, clientIp(req), lab[0], lab[1] || null, res.statusCode < 400 ? 1 : 0); } catch {} } }
       }
       return fail(req, res, 404, 'not found');
     }
@@ -461,6 +549,8 @@ const server = http.createServer(async (req, res) => {
       const file = pathname === '/admin' ? path.join(ROOT, 'admin', 'admin.html') : safeJoin(path.join(ROOT, 'admin'), pathname.slice('/admin-assets/'.length));
       return file ? serveFile(req, res, file, 'no-store') : send(req, res, 404, 'Not found');
     }
+    if (pathname === '/healthz') { try { db.prepare('SELECT 1').get(); return send(req, res, 200, 'ok', { 'Content-Type': MIME['.txt'], 'Cache-Control': 'no-store' }); } catch { return send(req, res, 503, 'db error', { 'Content-Type': MIME['.txt'] }); } } // for uptime monitors
+    if (pathname === '/manifest.webmanifest') return serveFile(req, res, path.join(ROOT, 'public', pathname.slice(1)), 'no-cache');
     if (pathname.startsWith('/assets/')) { const f = safeJoin(path.join(ROOT, 'public', 'assets'), pathname.slice(8)); return f ? serveFile(req, res, f, /\.(js|css)$/.test(f) ? 'no-cache' : 'public, max-age=3600') : send(req, res, 404, 'Not found'); }
     if (pathname.startsWith('/uploads/')) {
       const card = pathname.startsWith('/uploads/w640/'); // /uploads/w640/NAME = card-size copy (in the path, because proxies may ignore query strings)

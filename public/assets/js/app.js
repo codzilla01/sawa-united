@@ -89,6 +89,48 @@ function waButton(message, ctx = {}) {
   });
   return a;
 }
+// Opens the place in Google Maps (no embedded map: nothing external is loaded on our pages)
+function mapButton(p) {
+  const q = [ml(p.district), ml(p.city), p.country ? optLabel(p.country) : ''].filter(Boolean).join(' ');
+  if (!q) return null;
+  return h('a', { class: 'btn btn-line', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q), target: '_blank', rel: 'noopener noreferrer' }, '📍 ' + t('map.btn'));
+}
+// "Request a quote": a short form whose request lands in the admin inbox, then offers to continue on WhatsApp.
+function quoteButton(itemType, id, name, extra) {
+  const b = h('button', { type: 'button', class: 'btn btn-line quote-btn' }, t('quote.btn'));
+  b.addEventListener('click', () => quoteModal(itemType, id, name, extra, b));
+  return b;
+}
+function quoteModal(itemType, id, name, extra, opener) {
+  const f = (type, ph, max, ac) => h('input', { type, maxlength: max, autocomplete: ac || 'off', placeholder: ph || '' });
+  const nm = f('text', '', 80, 'name'), ph = f('tel', '', 30, 'tel'), em = f('email', '', 120, 'email'); ph.setAttribute('dir', 'ltr'); em.setAttribute('dir', 'ltr'); ph.inputMode = 'tel';
+  const msg = h('textarea', { maxlength: 1000, rows: 3 }); const trap = h('input', { type: 'text', name: 'website', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true', style: 'position:absolute;left:-9999px;opacity:0;height:0' });
+  const err = h('div', { class: 'err', role: 'alert' }); const send = h('button', { type: 'submit', class: 'btn btn-gold', style: 'flex:1' }, t('quote.send'));
+  const close = () => { overlay.remove(); opener && opener.focus(); };
+  const body = h('form', { novalidate: true, onsubmit: async e => {
+    e.preventDefault(); err.textContent = '';
+    const ex = (extra && extra()) || {};
+    send.disabled = true; send.textContent = t('quote.sending');
+    try {
+      const r = await fetch('/api/public/leads', { method: 'POST', headers: { 'X-Requested-With': 'sawa', 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: ex.from ? 'booking' : 'quote', itemType, itemId: id, name: nm.value, phone: ph.value, email: em.value, message: msg.value, website: trap.value, lang, from: ex.from, to: ex.to }), signal: AbortSignal.timeout(20000) });
+      if (r.status === 201 || r.status === 200) {
+        track('wa', curSection, itemType, id);
+        const text = t('msg.general', { company: ml(S.company_name) }) + (name ? ' ' + t('quote.about', { name }) : '') + ' — ' + nm.value;
+        const n = waNumber();
+        form.replaceChildren(h('h3', null, t('quote.thanks')), h('p', null, t('quote.thanks2')), h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, n ? h('a', { class: 'wa-btn', href: 'https://wa.me/' + n + '?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener noreferrer' }, icon('wa'), t('wa')) : null, h('button', { type: 'button', class: 'btn btn-line', onclick: close }, t('quote.cancel'))));
+        return;
+      }
+      err.textContent = r.status === 429 ? t('quote.many') : r.status === 422 ? t('quote.bad') : t('quote.err');
+    } catch { err.textContent = t('quote.err'); }
+    send.disabled = false; send.textContent = t('quote.send');
+  } },
+    h('h3', null, t('quote.title')), name ? h('p', { style: 'margin:0;color:var(--silver)' }, t('quote.about', { name })) : null,
+    h('label', { class: 'f' }, t('quote.name'), nm), h('label', { class: 'f' }, t('quote.phone'), ph), h('label', { class: 'f' }, t('quote.email'), em), h('label', { class: 'f' }, t('quote.msg'), msg), trap, err,
+    h('div', { style: 'display:flex;gap:10px' }, send, h('button', { type: 'button', class: 'btn btn-line', style: 'flex:1', onclick: close }, t('quote.cancel'))));
+  const form = body;
+  const overlay = h('div', { class: 'modal', onclick: e => { if (e.target === overlay) close(); }, onkeydown: e => { if (e.key === 'Escape') close(); } }, form);
+  document.body.appendChild(overlay); nm.focus();
+}
 function waFloat() {
   const a = h('a', { class: 'wa-float', href: S.whatsapp_url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': t('wa') }, icon('wa'));
   a.addEventListener('click', () => track('wa', curSection));
@@ -283,7 +325,7 @@ function rentalBox(c) {
   const msg = () => info && from.value && to.value ? t('msg.rent', { name: ml(c.name), from: fmtDt(from.value), to: fmtDt(to.value), days: num(info.days), price: info.price, notes: notes.value.trim() ? `\n*${t('rent.notes')}:* ${notes.value.trim()}\n` : '' }) : t('msg.car', { name: ml(c.name) });
   return h('div', { class: 'box' }, h('h3', null, t('rent.title')), h('div', { class: 'two' }, h('label', { class: 'f' }, t('rent.pickup'), from), h('label', { class: 'f' }, t('rent.return'), to)), calc,
     h('label', { class: 'f' }, t('rent.notes'), notes),
-    waButton(msg, { section: 'cars', itemType: 'car', itemId: c.id }), h('p', { class: 'note' }, t('rent.note')));
+    waButton(msg, { section: 'cars', itemType: 'car', itemId: c.id }), quoteButton('car', c.id, ml(c.name), () => ({ from: from.value || undefined, to: to.value || undefined })), h('p', { class: 'note' }, t('rent.note')));
 }
 
 async function pageCar(id) {
@@ -330,7 +372,7 @@ async function pageProperty(id) {
   return h('div', null, crumbs('realestate', ml(p.title)), h('div', { class: 'wrap detail' }, gallery(p.images, false, 'realestate'),
     h('div', { class: 'info' }, h('h1', null, ml(p.title)), badge(p.status), h('div', { class: 'bigprice' }, p.price != null ? money(p.price, p.currency) : t('price.contact')),
       h('div', { class: 'specs' }, spec(t('f.type'), optLabel(p.ptype)), spec(t('f.size'), p.size ? `${num(p.size)} ${t('f.sqm')}` : ''), spec(t('f.country'), optLabel(p.country)), spec(t('f.city'), ml(p.city)), spec(t('f.district'), ml(p.district)), spec(t('f.bedrooms'), p.bedrooms), spec(t('f.bathrooms'), p.bathrooms)),
-      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.property', { name: ml(p.title) }), { section: 'realestate', itemType: 'property', itemId: p.id })),
+      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.property', { name: ml(p.title) }), { section: 'realestate', itemType: 'property', itemId: p.id }), quoteButton('property', p.id, ml(p.title)), mapButton(p)),
       textBlock(t('f.description'), p.description), listBlock(t('f.details'), p.details),
       p.videos && p.videos.length ? h('div', { class: 'vids' }, h('h3', null, t('common.videos')), p.videos.map(propVideo)) : null)));
 }
@@ -363,7 +405,7 @@ async function pageProduct(id) {
   return h('div', null, crumbs('grains', ml(p.name)), h('div', { class: 'wrap detail' }, gallery(p.images, true, 'grains'),
     h('div', { class: 'info' }, h('h1', null, ml(p.name)),
       h('div', { class: 'specs' }, spec(t('f.category'), cat ? ml(cat.name) : ''), spec(t('f.origin'), ml(p.origin)), spec(t('f.packaging'), ml(p.packaging)), spec(t('f.quantity'), p.quantity)),
-      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.product', { name: ml(p.name) }), { section: 'grains', itemType: 'product', itemId: p.id })),
+      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.product', { name: ml(p.name) }), { section: 'grains', itemType: 'product', itemId: p.id }), quoteButton('product', p.id, ml(p.name))),
       textBlock(t('f.description'), p.description), listBlock(t('f.specs'), p.specs),
       rts.length ? h('div', null, h('h3', null, t('gr.routes')), h('div', { style: 'display:grid;gap:12px' }, rts.map(r => routeCard(r, 'grains')))) : null)));
 }
@@ -386,7 +428,7 @@ async function pageService(id) {
   setMeta(ml(s.name), ml(s.description).slice(0, 160)); track('view', 'petroleum', 'petservice', s.id);
   const rts = routes.filter(r => r.section === 'petroleum' && r.service_id === s.id);
   return h('div', null, crumbs('petroleum', ml(s.name)), h('div', { class: 'wrap detail' }, gallery(s.images, false, 'petroleum'),
-    h('div', { class: 'info' }, h('h1', null, ml(s.name)), h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.service', { name: ml(s.name) }), { section: 'petroleum', itemType: 'petservice', itemId: s.id })),
+    h('div', { class: 'info' }, h('h1', null, ml(s.name)), h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.service', { name: ml(s.name) }), { section: 'petroleum', itemType: 'petservice', itemId: s.id }), quoteButton('petservice', s.id, ml(s.name))),
       textBlock(t('f.description'), s.description), textBlock(t('f.marketing'), s.marketing), listBlock(t('f.derivatives'), s.derivatives), listBlock(t('f.coverage'), s.coverage), textBlock(t('f.logistics'), s.logistics),
       rts.length ? h('div', null, h('h3', null, t('pe.routes')), h('div', { style: 'display:grid;gap:12px' }, rts.map(r => routeCard(r, 'petroleum')))) : null)));
 }
@@ -394,7 +436,7 @@ async function pageService(id) {
 // Property video: once its real size is known, the box takes the video's own shape (portrait or landscape),
 // as wide as the screen allows but never taller than the visible screen, so it is never stretched or cropped.
 function propVideo(src) {
-  const v = h('video', { src, controls: true, preload: 'metadata', playsinline: true, 'webkit-playsinline': true });
+  const v = h('video', { src: src + '#t=0.1', controls: true, preload: 'metadata', playsinline: true, 'webkit-playsinline': true });
   v.addEventListener('loadedmetadata', () => { if (v.videoWidth && v.videoHeight) v.style.setProperty('--ar', v.videoWidth / v.videoHeight); });
   return h('div', { class: 'vid' }, v);
 }
@@ -464,7 +506,9 @@ function buildHeader() {
   const tbtn = h('button', { class: 'tbtn', type: 'button', onclick: () => { const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; window.setTheme(next); tbtn.setAttribute('aria-label', t(next === 'light' ? 'theme.dark' : 'theme.light')); } });
   tbtn.innerHTML = '<svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
   tbtn.setAttribute('aria-label', t(document.documentElement.dataset.theme === 'light' ? 'theme.dark' : 'theme.light'));
-  hdrEl = h('header', { class: 'hdr' }, h('div', { class: 'wrap' }, logo, navEl, tbtn, burger));
+  favBadge = h('span', { class: 'favcount', hidden: !favs().length }, favs().length || '');
+  const fbtn = h('button', { class: 'tbtn favbtn', type: 'button', 'aria-label': t('fav.title'), onclick: openFavs }, '♡', favBadge);
+  hdrEl = h('header', { class: 'hdr' }, h('div', { class: 'wrap' }, logo, navEl, fbtn, tbtn, burger));
 }
 const SOCIAL_SVG = {
   facebook: '<path d="M14 9h3V5.5h-3C11.8 5.5 10 7.3 10 9.5V11H8v3h2v6h3v-6h2.6l.4-3H13V9.4c0-.3.2-.4.5-.4Z"/>',
@@ -590,6 +634,63 @@ document.addEventListener('click', e => {
 });
 window.addEventListener('popstate', route);
 
+/* ---------- favorites (saved on this device) and car comparison ---------- */
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+let favBadge = null, cmpBar = null;
+const favs = () => store.get('sawa_fav', []);
+const isFav = (ty, id) => favs().some(f => f.t === ty && f.id === id);
+function toggleFav(ty, id) { const l = favs(); const i = l.findIndex(f => f.t === ty && f.id === id); if (i >= 0) l.splice(i, 1); else l.unshift({ t: ty, id }); store.set('sawa_fav', l.slice(0, 60)); if (favBadge) { favBadge.textContent = favs().length || ''; favBadge.hidden = !favs().length; } }
+const cmpIds = () => store.get('sawa_cmp', []);
+function toggleCmp(id) { const l = cmpIds(); const i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else if (l.length >= 3) { alert(t('cmp.max')); return false; } else l.push(id); store.set('sawa_cmp', l); drawCmpBar(); return true; }
+function cardTools(type, item) {
+  const heart = h('button', { type: 'button', class: 'ctool', 'aria-pressed': String(isFav(type, item.id)), title: t('fav.add') }, '♡');
+  const sync = () => { const on = isFav(type, item.id); heart.setAttribute('aria-pressed', String(on)); heart.textContent = on ? '♥' : '♡'; heart.title = t(on ? 'fav.remove' : 'fav.add'); }; sync();
+  const stop = e => { e.preventDefault(); e.stopPropagation(); };
+  heart.addEventListener('click', e => { stop(e); toggleFav(type, item.id); sync(); });
+  const kids = [heart];
+  if (type === 'car') {
+    const cmp = h('button', { type: 'button', class: 'ctool', title: t('cmp.add') }, '⇄');
+    const s2 = () => { const on = cmpIds().includes(item.id); cmp.setAttribute('aria-pressed', String(on)); cmp.title = t(on ? 'cmp.remove' : 'cmp.add'); }; s2();
+    cmp.addEventListener('click', e => { stop(e); toggleCmp(item.id); s2(); }); kids.push(cmp);
+  }
+  return h('div', { class: 'ctools' }, kids);
+}
+const wrapCard = (fn, type) => item => { const el = fn(item); el.append(cardTools(type, item)); return el; };
+carCard = wrapCard(carCard, 'car'); propCard = wrapCard(propCard, 'property'); prodCard = wrapCard(prodCard, 'product'); svcCard = wrapCard(svcCard, 'petservice');
+let itemsCache = {};
+async function allItems(type) { return itemsCache[type] ||= await api('/api/public/items?type=' + type); }
+const SEC_OF = { car: 'cars', property: 'realestate', product: 'grains', petservice: 'petroleum' };
+function sheet(title, ...kids) {
+  const close = () => ov.remove();
+  const ov = h('div', { class: 'modal sheet', onclick: e => { if (e.target === ov) close(); }, onkeydown: e => { if (e.key === 'Escape') close(); } },
+    h('div', { class: 'sheet-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('div', { class: 'sheet-h' }, h('h3', null, title), h('button', { type: 'button', class: 'btn btn-line', onclick: close, 'aria-label': t('fav.close') }, '✕')), ...kids));
+  ov.addEventListener('click', e => { if (e.target.closest && e.target.closest('a[data-link]')) ov.remove(); }); // following a link closes the sheet
+  document.body.appendChild(ov); return { close, ov };
+}
+async function openFavs() {
+  const box = h('div'); const sh = sheet(t('fav.title'), box);
+  const draw = async () => {
+    const l = favs(); if (!l.length) { box.replaceChildren(h('p', { class: 'muted' }, t('fav.empty'))); return; }
+    const data = {}; for (const ty of new Set(l.map(f => f.t))) { try { data[ty] = await allItems(ty); } catch { data[ty] = []; } }
+    const rows = l.map(f => { const it = (data[f.t] || []).find(x => x.id === f.id); return it ? { f, it } : null; }).filter(Boolean);
+    box.replaceChildren(...(rows.length ? rows.map(({ f, it }) => { const img = it.images && it.images[0]; const nm = ml(it.name || it.title);
+      return h('div', { class: 'favrow' }, link(sectionPath(SEC_OF[f.t], it.id), 'favlink', img ? h('img', { src: small(img), alt: '', loading: 'lazy', width: 64, height: 48 }) : h('span', { class: 'favph' }, icon(SEC_OF[f.t])), h('span', null, nm)),
+        h('button', { type: 'button', class: 'btn btn-line', onclick: () => { toggleFav(f.t, f.id); draw(); }, 'aria-label': t('fav.remove') }, '✕')); }) : [h('p', { class: 'muted' }, t('fav.empty'))]));
+  };
+  await draw();
+}
+function drawCmpBar() {
+  const ids = cmpIds(); if (cmpBar) cmpBar.remove(); cmpBar = null; if (!ids.length) return;
+  cmpBar = h('div', { class: 'cmpbar' }, h('span', null, t('cmp.bar') + ' (' + ids.length + ')'), h('button', { type: 'button', class: 'btn btn-gold', disabled: ids.length < 2, onclick: openCmp }, t('cmp.view')), h('button', { type: 'button', class: 'btn btn-line', onclick: () => { store.set('sawa_cmp', []); drawCmpBar(); document.querySelectorAll('.ctool[title]').forEach(b => { if (b.textContent === '⇄') b.setAttribute('aria-pressed', 'false'); }); } }, t('cmp.clear')));
+  document.body.appendChild(cmpBar);
+}
+async function openCmp() {
+  const cars = (await allItems('car')).filter(c => cmpIds().includes(c.id)); if (cars.length < 2) return;
+  const rows = [['cmp.brand', c => c.brand], ['cmp.model', c => c.model], ['cmp.year', c => c.year], ['cmp.seats', c => c.seats], ['cmp.gear', c => c.transmission && optLabel(c.transmission)], ['cmp.fuel', c => c.fuel && optLabel(c.fuel)], ['cmp.price', c => c.price_daily != null ? money(c.price_daily, c.currency) : t('price.contact')], ['cmp.country', c => c.country && optLabel(c.country)], ['cmp.status', c => optLabel(c.status)]];
+  sheet(t('cmp.title'), h('div', { class: 'cmpwrap' }, h('table', { class: 'cmptbl' },
+    h('thead', null, h('tr', null, h('th'), cars.map(c => h('th', null, c.images && c.images[0] ? h('img', { src: small(c.images[0]), alt: '', width: 120, height: 90 }) : null, link(sectionPath('cars', c.id), '', ml(c.name)))))),
+    h('tbody', null, rows.map(([k, fn]) => h('tr', null, h('th', null, t(k)), cars.map(c => h('td', null, fn(c) || '—'))))))));
+}
 (async function init() {
   const m = location.pathname.match(/^\/(ar|en|fr)(?=\/|$)/);
   lang = m ? m[1] : 'ar';
@@ -600,6 +701,8 @@ window.addEventListener('popstate', route);
   buildHeader(); buildFooter(); autoTranslate();
   pageEl = h('main', { class: 'page', id: 'main' });
   root.replaceChildren(h('a', { class: 'skip', href: '#main' }, '↓'), hdrEl, pageEl, footEl, waFloat());
+  drawCmpBar();
+  if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {}); // the site uses no service worker; drop any left from earlier tests
   route();
 })();
 })();

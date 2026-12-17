@@ -275,6 +275,7 @@ async function dashboardView(main) {
   const iso = d => d.toISOString().slice(0, 10); const today = new Date();
   const st = { from: iso(new Date(Date.now() - 29 * 864e5)), to: iso(today), group: 'day' };
   const out = h('div');
+  healthBanner(main);
   const from = h('input', { type: 'date', value: st.from }), to = h('input', { type: 'date', value: st.to });
   const grp = h('select', null, [['day', 'يومي'], ['week', 'أسبوعي'], ['month', 'شهري'], ['year', 'سنوي']].map(([v, l]) => h('option', { value: v }, l)));
   const preset = (days, g) => () => { from.value = iso(new Date(Date.now() - (days - 1) * 864e5)); to.value = iso(new Date()); grp.value = g; load(); };
@@ -288,7 +289,7 @@ async function dashboardView(main) {
     const kpi = (l, v) => h('div', { class: 'kpi' }, h('small', null, l), h('b', null, v.toLocaleString('en')));
     const topTbl = (title, rows) => h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, title), rows.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'العنصر'), h('th', null, 'المشاهدات'), h('th', null, 'نقرات واتساب'))), h('tbody', null, rows.map(r => h('tr', null, h('td', null, r.name), h('td', null, r.views), h('td', null, r.wa))))) : h('p', { class: 'muted' }, 'لا توجد بيانات في هذه الفترة.'));
     out.replaceChildren(
-      h('div', { class: 'grid4' }, kpi('إجمالي الزيارات', T.views), kpi('الصفحة الرئيسية', T.home), kpi('قسم السيارات', T.cars), kpi('القسم العقاري', T.realestate), kpi('الحبوب والبقوليات', T.grains), kpi('خدمات البترول', T.petroleum), kpi('زيارات صفحات التفاصيل', T.detail), kpi('نقرات واتساب', T.wa)),
+      h('div', { class: 'grid4' }, kpi('إجمالي الزيارات', T.views), kpi('الصفحة الرئيسية', T.home), kpi('قسم السيارات', T.cars), kpi('القسم العقاري', T.realestate), kpi('الحبوب والبقوليات', T.grains), kpi('خدمات البترول', T.petroleum), kpi('زيارات صفحات التفاصيل', T.detail), kpi('نقرات واتساب', T.wa), kpi('طلبات العملاء', T.leads || 0)),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'الزيارات ونقرات واتساب'), legend([['الزيارات', COLORS.views], ['نقرات واتساب', COLORS.wa]]), lineChart(d.series.keys, [{ data: d.series.views, color: COLORS.views }, { data: d.series.wa, color: COLORS.wa }])),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'مقارنة زيارات الأقسام عبر الزمن'), legend(secs.map(s => [SEC_NAMES[s], COLORS[s]])), lineChart(d.series.keys, secs.map(s => ({ data: d.series.bySection[s], color: COLORS[s] })))),
       h('div', { class: 'cols2' },
@@ -373,7 +374,7 @@ async function backupView(main) {
         h('td', { class: 'row' },
           h('a', { class: 'btn', href: '/api/admin/backups/' + b.id + '/download' }, 'تنزيل كامل'),
           h('a', { class: 'btn', href: '/api/admin/backups/' + b.id + '/download?full=0' }, 'البيانات فقط'),
-          h('button', { class: 'btn gold', onclick: async e => { if (!confirm('استعادة هذه النسخة؟ سيُستبدل المحتوى الحالي (تُحفظ نسخة منه تلقائياً قبل الاستعادة).')) return; e.target.disabled = true; try { const r = await api('/api/admin/backups/' + b.id + '/restore', 'POST', {}); toast('تمت الاستعادة ✓ (' + r.restoredUploads + ' ملف)'); load(); } catch { toast('فشلت الاستعادة', true); e.target.disabled = false; } } }, 'استعادة'),
+          h('button', { class: 'btn gold', onclick: e => restoreModal(b.id, load) }, 'استعادة'),
           h('button', { class: 'btn', onclick: async () => { if (!confirm('حذف هذه النسخة نهائياً؟')) return; try { await api('/api/admin/backups/' + b.id, 'DELETE'); load(); } catch { toast('تعذر الحذف', true); } } }, 'حذف')))))))
       : h('p', { class: 'muted' }, 'لا توجد نسخ احتياطية بعد.'));
   };
@@ -387,8 +388,7 @@ async function backupView(main) {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(ERRS[d.error] || ('تعذر رفع النسخة: ' + (d.error || r.status)));
       await load();
-      if (confirm('تم رفع النسخة (' + d.uploads + ' ملف). استعادتها الآن؟ (تُحفظ نسخة من المحتوى الحالي أولاً)')) { const x = await api('/api/admin/backups/' + d.id + '/restore', 'POST', {}); toast('تمت الاستعادة ✓ (' + x.restoredUploads + ' ملف)'); await load(); }
-      else toast('تم رفع النسخة ✓');
+      toast('تم رفع النسخة ✓ — اضغط «استعادة» بجانبها لمعاينة ما سيتغير قبل التنفيذ');
     } catch (e) { toast(e.message, true); }
     upBtn.disabled = false; upBtn.textContent = 'رفع نسخة احتياطية';
   } });
@@ -422,7 +422,86 @@ function forceSetPasswordView() {
 };
 
 /* ---------- shell ---------- */
-const NAV = [['dashboard', 'الإحصائيات'], ['car', null], ['blocked', null], ['|'], ['property', null], ['|'], ['category', null], ['product', null], ['route', null], ['|'], ['petservice', null], ['|'], ['import', 'استيراد من Excel'], ['settings', 'المحتوى والإعدادات'], ['translations', 'الترجمات'], ['backup', 'النسخ الاحتياطي'], ['account', 'الحساب']];
+// ---------- protection: safe restore, content health, audit log ----------
+
+const TYPE_AR = { car: 'السيارات', property: 'العقارات', product: 'المنتجات', category: 'التصنيفات', route: 'المسارات', petservice: 'خدمات البترول', blocked: 'فترات الحجز' };
+// Restore never runs blindly: show what would change, and require typing a word to confirm.
+async function restoreModal(id, after) {
+  let c; try { c = await api('/api/admin/backups/' + id + '/compare'); } catch { toast('تعذر قراءة النسخة', true); return; }
+  const types = [...new Set([...Object.keys(c.current), ...Object.keys(c.backup)])];
+  const rows = types.map(t => { const a = c.current[t] || 0, b = c.backup[t] || 0, d = b - a; return h('tr', null, h('td', null, TYPE_AR[t] || t), h('td', null, a), h('td', null, b), h('td', { style: 'font-weight:700;color:' + (d < 0 ? 'var(--bad)' : d > 0 ? 'var(--ok)' : 'var(--mute)') }, d === 0 ? '—' : (d > 0 ? '+' : '') + d)); });
+  const lost = types.filter(t => (c.backup[t] || 0) < (c.current[t] || 0));
+  const warns = [];
+  if (lost.length) warns.push('ستفقد عناصر: ' + lost.map(t => (TYPE_AR[t] || t) + ' (' + ((c.current[t] || 0) - (c.backup[t] || 0)) + ')').join('، ') + '. هذه العناصر غير موجودة في النسخة.');
+  if (c.photosMissing) warns.push(c.photosMissing + ' من ' + c.photoRefs + ' صورة في هذه النسخة غير موجودة على السيرفر، وستظهر بدون صورة.');
+  if (c.settingsChanged.length) warns.push('ستتغير هذه الإعدادات: ' + c.settingsChanged.join('، '));
+  const word = 'استعادة';
+  const input = h('input', { type: 'text', placeholder: 'اكتب: ' + word, autocomplete: 'off', dir: 'rtl' });
+  const go1 = h('button', { class: 'btn danger', disabled: true }, 'استعادة الآن');
+  const close = () => bg.remove();
+  input.addEventListener('input', () => { go1.disabled = input.value.trim() !== word; });
+  go1.addEventListener('click', async () => {
+    go1.disabled = true; go1.textContent = 'جارٍ الاستعادة…';
+    try { const r = await api('/api/admin/backups/' + id + '/restore', 'POST', {}); close(); toast('تمت الاستعادة ✓ (' + r.restoredUploads + ' ملف). نسخة من المحتوى السابق محفوظة تحت «قبل الاستعادة».'); after && after(); } catch (e) { if (e.message !== ENDED_MSG) toast('فشلت الاستعادة', true); go1.disabled = false; go1.textContent = 'استعادة الآن'; }
+  });
+  const bg = h('div', { class: 'modal-bg', onclick: e => { if (e.target === bg) close(); } }, h('div', { class: 'modal-box', role: 'dialog', 'aria-modal': 'true' },
+    h('h2', { style: 'margin-top:0' }, 'معاينة الاستعادة'),
+    h('p', { class: 'muted' }, 'نسخة ' + new Date(c.created).toLocaleString('ar-EG') + ' — ستُستبدل بيانات الموقع الحالية بمحتوى هذه النسخة. تُحفظ نسخة من الوضع الحالي أولاً.'),
+    h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'القسم'), h('th', null, 'الآن'), h('th', null, 'بعد الاستعادة'), h('th', null, 'الفرق'))), h('tbody', null, rows)),
+    warns.length ? h('div', { class: 'warn' }, warns.map(w => h('div', null, '⚠ ' + w))) : h('p', { class: 'muted' }, 'لا فروق مقلقة.'),
+    h('label', { class: 'f', style: 'margin-top:14px' }, 'للتأكيد اكتب كلمة «' + word + '»', input),
+    h('div', { class: 'row', style: 'margin-top:14px;justify-content:flex-end' }, h('button', { class: 'btn', onclick: close }, 'إلغاء'), go1)));
+  document.body.append(bg); input.focus();
+}
+const ago = iso => { if (!iso) return null; const d = Math.floor((Date.now() - new Date(iso)) / 864e5); return d <= 0 ? 'اليوم' : d === 1 ? 'أمس' : 'منذ ' + d + ' يوماً'; };
+// Banner at the top of the dashboard: missing photos, and no off-server copy for a while
+async function healthBanner(main) {
+  let d; try { d = await api('/api/admin/health'); } catch { return; }
+  const items = [];
+  if (d.newLeads) items.push(h('div', null, '📩 ', d.newLeads + ' طلب جديد من العملاء بانتظار المتابعة. ', h('a', { href: '#', onclick: e => { e.preventDefault(); go('leads'); } }, 'فتح الطلبات')));
+  const days = d.lastFullDownload ? (Date.now() - new Date(d.lastFullDownload)) / 864e5 : Infinity;
+  if (days > 7) items.push(h('div', null, '💾 ', d.lastFullDownload ? 'آخر نسخة كاملة نزّلتها على جهازك كانت ' + ago(d.lastFullDownload) + '.' : 'لم تنزّل نسخة كاملة على جهازك بعد.', ' النسخ الحالية على نفس السيرفر؛ نزّل نسخة كاملة منعاً لفقدان البيانات. ', h('a', { href: '#', onclick: e => { e.preventDefault(); go('backup'); } }, 'صفحة النسخ الاحتياطي')));
+  if (d.missingImages.length) items.push(h('div', null, '🖼 ', d.missingImages.length + ' صورة مرتبطة بالمحتوى غير موجودة على السيرفر. ', h('a', { href: '#', onclick: e => { e.preventDefault(); go('health'); } }, 'عرض القائمة')));
+  if (items.length) main.prepend(h('div', { class: 'warn', style: 'margin-bottom:16px' }, items));
+}
+async function healthView(main) {
+  const d = await api('/api/admin/health');
+  const edit = r => r.type === 'settings' ? h('button', { class: 'btn sm', onclick: () => go('settings') }, 'الإعدادات') : h('button', { class: 'btn sm', onclick: () => go(r.type) }, 'فتح القسم');
+  main.replaceChildren(h('h1', null, 'صحة المحتوى'),
+    h('p', { class: 'muted' }, 'آخر نسخة احتياطية على السيرفر: ' + (ago(d.lastBackup) || 'لا توجد') + ' (' + d.backupCount + ' نسخة). آخر نسخة كاملة نزّلتها: ' + (ago(d.lastFullDownload) || 'لم تنزّل بعد') + '.'),
+    d.missingImages.length ? h('div', null, h('p', { class: 'errs' }, d.missingImages.length + ' صورة مرتبطة بالمحتوى لكنها غير موجودة. أعد رفعها من صفحة العنصر.'),
+      h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'النوع'), h('th', null, 'العنصر'), h('th', null, 'الملف المفقود'), h('th'))),
+        h('tbody', null, d.missingImages.map(r => h('tr', null, h('td', null, r.type === 'settings' ? 'إعدادات' : TYPE_AR[r.type] || r.type), h('td', null, r.title || '#' + r.id), h('td', { dir: 'ltr' }, r.file), h('td', null, edit(r))))))))
+      : h('p', { class: 'okcard' }, '✓ كل الصور المرتبطة بالمحتوى موجودة.'));
+}
+// Quote / booking requests from the public site
+async function leadsView(main) {
+  let only = 'new';
+  const body = h('div');
+  const WA = p => { let n = String(p).replace(/[^\d+]/g, ''); if (n.startsWith('+')) n = n.slice(1); else if (n.startsWith('00')) n = n.slice(2); else if (/^0\d{9,10}$/.test(n)) n = '20' + n.slice(1); return n; };
+  const load = async () => {
+    const rows = await api('/api/admin/leads' + (only === 'new' ? '?status=new' : ''));
+    body.replaceChildren(rows.length ? h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['الوقت', 'النوع', 'بخصوص', 'الاسم', 'الهاتف', 'التفاصيل', 'الحالة', ''].map(x => h('th', null, x)))),
+      h('tbody', null, rows.map(r => h('tr', { style: r.status === 'new' ? 'background:rgba(212,175,90,.07)' : '' },
+        h('td', { dir: 'ltr' }, new Date(r.ts.replace(' ', 'T') + 'Z').toLocaleString('ar-EG')), h('td', null, r.kind === 'booking' ? 'حجز' : 'عرض سعر'), h('td', null, r.item_title || '—'), h('td', null, r.name),
+        h('td', { dir: 'ltr' }, h('a', { href: 'tel:' + r.phone.replace(/[^\d+]/g, '') }, r.phone), ' ', h('a', { href: 'https://wa.me/' + WA(r.phone), target: '_blank', rel: 'noopener noreferrer', title: 'واتساب' }, '💬')),
+        h('td', { style: 'max-width:260px;white-space:pre-wrap' }, [r.date_from ? 'من ' + r.date_from + (r.date_to ? ' إلى ' + r.date_to : '') : '', r.email || '', r.message || ''].filter(Boolean).join('\n')),
+        h('td', null, r.status === 'new' ? 'جديد' : 'تمت المتابعة'),
+        h('td', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { await api('/api/admin/leads/' + r.id, 'PUT', { status: r.status === 'new' ? 'done' : 'new' }); load(); } }, r.status === 'new' ? 'تمت المتابعة' : 'إعادة فتح'),
+          h('button', { class: 'btn sm del', onclick: async () => { if (!confirm('حذف هذا الطلب نهائياً؟')) return; await api('/api/admin/leads/' + r.id, 'DELETE'); load(); } }, 'حذف'))))))) : h('p', { class: 'muted' }, only === 'new' ? 'لا توجد طلبات جديدة.' : 'لا توجد طلبات بعد.'));
+  };
+  const sel = h('select', { onchange: () => { only = sel.value; load(); } }, h('option', { value: 'new' }, 'الجديدة فقط'), h('option', { value: 'all' }, 'كل الطلبات'));
+  main.replaceChildren(h('h1', null, 'طلبات العملاء'), h('p', { class: 'muted' }, 'طلبات عروض الأسعار والحجز التي يرسلها الزوار من صفحات السيارات والعقارات والمنتجات. بيانات العملاء ظاهرة لك فقط.'),
+    h('div', { class: 'bar' }, sel, h('a', { class: 'btn', href: '/api/admin/leads/export' }, 'تنزيل Excel/CSV')), body);
+  await load();
+}
+async function auditView(main) {
+  const rows = await api('/api/admin/audit?limit=300');
+  main.replaceChildren(h('h1', null, 'سجل التعديلات'), h('p', { class: 'muted' }, 'آخر العمليات على الموقع: من فعل ماذا ومتى (تُحفظ 180 يوماً، دون أي كلمات مرور أو محتوى).'),
+    rows.length ? h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'الوقت'), h('th', null, 'العملية'), h('th', null, 'التفاصيل'), h('th', null, 'العنوان'), h('th', null, 'النتيجة'))),
+      h('tbody', null, rows.map(r => h('tr', null, h('td', { dir: 'ltr' }, new Date(r.ts.replace(' ', 'T') + 'Z').toLocaleString('ar-EG')), h('td', null, r.action), h('td', null, r.detail || ''), h('td', { dir: 'ltr' }, r.ip || ''), h('td', { style: 'color:var(--' + (r.ok ? 'ok' : 'bad') + ')' }, r.ok ? 'تم' : 'فشل')))))) : h('p', { class: 'muted' }, 'لا توجد عمليات مسجلة بعد.'));
+}
+const NAV = [['dashboard', 'الإحصائيات'], ['car', null], ['blocked', null], ['|'], ['property', null], ['|'], ['category', null], ['product', null], ['route', null], ['|'], ['petservice', null], ['|'], ['import', 'استيراد من Excel'], ['settings', 'المحتوى والإعدادات'], ['translations', 'الترجمات'], ['leads', 'طلبات العملاء'], ['health', 'صحة المحتوى'], ['audit', 'سجل التعديلات'], ['backup', 'النسخ الاحتياطي'], ['account', 'الحساب']];
 function go(v) { view = v; render(); }
 function render() {
   if (me.mustSetPassword) return forceSetPasswordView();
@@ -432,7 +511,7 @@ function render() {
     h('button', { class: 'nav', onclick: async () => { try { await api('/api/auth/logout', 'POST', {}); } catch {} location.href = '/'; } }, 'تسجيل الخروج'));
   const main = h('main');
   $('#app').replaceChildren(h('div', { class: 'top' }, h('b', null, 'SAWA UNITED'), h('button', { class: 'btn', onclick: () => side.classList.toggle('open') }, '☰')), h('div', { class: 'shell' }, side, main));
-  Promise.resolve().then(() => view === 'dashboard' ? dashboardView(main) : view === 'settings' ? settingsView(main) : view === 'import' ? importView(main) : view === 'translations' ? translationsView(main) : view === 'account' ? accountView(main) : view === 'backup' ? backupView(main) : entityView(view, main))
+  Promise.resolve().then(() => view === 'dashboard' ? dashboardView(main) : view === 'settings' ? settingsView(main) : view === 'import' ? importView(main) : view === 'translations' ? translationsView(main) : view === 'account' ? accountView(main) : view === 'backup' ? backupView(main) : view === 'leads' ? leadsView(main) : view === 'health' ? healthView(main) : view === 'audit' ? auditView(main) : entityView(view, main))
     .catch(e => { if (e.message !== ENDED_MSG) main.replaceChildren(h('p', { class: 'errs' }, 'حدث خطأ: ' + e.message)); });
 }
 (async () => {

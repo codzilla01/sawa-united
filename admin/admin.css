@@ -32,3 +32,8 @@ svg text{fill:var(--mute);font-size:11px}.ord{display:grid;gap:6px;max-width:360
 .muted{color:var(--mute)}.group{color:var(--gold2);margin:22px 0 4px;font-size:1.05rem}
 .ended{position:sticky;top:0;z-index:100;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 18px;background:#2a1414;border-bottom:2px solid var(--bad);color:var(--text);box-shadow:0 6px 24px rgba(0,0,0,.5)}
 .ended b{display:block;color:var(--bad);margin-bottom:2px}.ended .acts{display:flex;gap:8px}.ended span{color:var(--silver);font-size:.9rem}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.modal-box{background:var(--ink);border:1px solid var(--gold);border-radius:16px;padding:22px;width:min(620px,100%);max-height:92vh;overflow:auto}
+.warn{background:rgba(255,123,123,.08);border:1px solid var(--bad);color:var(--text);padding:10px 14px;border-radius:10px;display:grid;gap:6px;font-size:.92rem}.warn a{color:var(--gold2);text-decoration:underline}
+.okcard{background:rgba(111,233,160,.08);border:1px solid var(--ok);color:var(--ok);padding:10px 14px;border-radius:10px}
+.btn.danger{background:var(--bad);color:#2a0d0d;border:0;font-weight:700}.btn.danger:disabled{opacity:.4;cursor:not-allowed}
