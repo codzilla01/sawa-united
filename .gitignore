@@ -7,3 +7,14 @@ node_modules/
 bms/
 upload-to-github/
 sawa-united-deploy/
+
+# local-only files that must never reach GitHub
+sawa-backup*
+faq-content.md
+*.db-wal
+*.db-shm
+.DS_Store
+Thumbs.db
+.claude/
+live-patch/
+upload-to-github/

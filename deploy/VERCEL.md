@@ -3,7 +3,7 @@
 This repository is ready to deploy on Vercel as a **preview** of the site.
 
 ## What you get
-- The public site with the current content: 8 cars, 15 properties, 5 grain products, the petroleum service, all texts and settings, and the (lightened) photos.
+- The public site with the current content: 8 cars, 15 properties, 5 grain products, the petroleum service, the FAQ page (8 questions), all texts and settings, and the (lightened) photos.
   The starter data lives in `vercel-seed/` (a copy of the live site made on 2026-12-17).
 - The site is served by `api/index.js` (one serverless function); `vercel.json` routes every request to it.
 - The admin panel is **switched off** (`SAWA_DISABLE_ADMIN=1`), because Vercel's disk is temporary:

@@ -61,3 +61,9 @@ Events (`view`, `wa`) are stored with section/item/language only — no IP, cook
 - No demo content is seeded; sections show an empty state until content is added. Branch addresses or contacts beyond those supplied are not invented; social links and email are empty until set.
 - Item lists are filtered in the browser (suitable for hundreds of items); add server-side pagination if the catalog grows to thousands.
 - Uploaded files of deleted items are not removed from `uploads/`.
+
+## Putting it on GitHub and Vercel
+
+- **GitHub:** `git remote add origin <your repo URL>` then `git push -u origin main`. `.gitignore` already keeps `.env`, the live `data/` and `uploads/` folders, backups and local scratch files out of the repo.
+- **Vercel (preview):** import the repo, Framework Preset **Other**, Node.js **22.x**, leave Build/Output empty, and set `SITE_URL` to your Vercel address. The step-by-step guide and its limits are in [deploy/VERCEL.md](deploy/VERCEL.md). It serves the starter content in `vercel-seed/` (8 FAQ entries included) with the admin switched off.
+- **The real site** keeps running on Hostinger (persistent data folder): see [deploy/HOSTINGER.md](deploy/HOSTINGER.md).
