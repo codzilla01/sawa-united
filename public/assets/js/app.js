@@ -628,6 +628,7 @@ async function route() {
   } catch (e) { node = String(e.message) === '404' ? page404() : state('error'); }
   if (seq !== navSeq) return;
   pageEl.replaceChildren(node); window.scrollTo(0, 0);
+  if (m && m[3]) afterDetail(sec, Number(id)); else if (sec === 'home') afterHome();
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('a[data-link]');
@@ -704,6 +705,27 @@ function shareButton(title) {
     try { await navigator.clipboard.writeText(location.href); b.textContent = t('share.copied'); setTimeout(() => { b.textContent = '↗ ' + t('share.btn'); }, 2500); } catch { prompt(t('share.btn'), location.href); }
   });
   return b;
+}
+// Under a detail page: a few similar items (same country / brand / type first) and a trace of what was viewed
+const CARD_OF = () => ({ cars: carCard, realestate: propCard, grains: prodCard, petroleum: svcCard });
+const TYPE_OF = { cars: 'car', realestate: 'property', grains: 'product', petroleum: 'petservice' };
+function rememberViewed(type, id) { const l = store.get('sawa_recent', []).filter(x => !(x.t === type && x.id === id)); l.unshift({ t: type, id }); store.set('sawa_recent', l.slice(0, 12)); }
+async function afterDetail(sec, id) {
+  const type = TYPE_OF[sec]; if (!type) return;
+  rememberViewed(type, id);
+  let all; try { all = await allItems(type); } catch { return; }
+  const cur = all.find(x => x.id === id); if (!cur) return;
+  const scored = all.filter(x => x.id !== id).map(x => ({ x, sc: (x.country && x.country === cur.country ? 2 : 0) + (x.brand && x.brand === cur.brand ? 2 : 0) + (x.ptype && x.ptype === cur.ptype ? 2 : 0) + (ml(x.city) && ml(x.city) === ml(cur.city) ? 1 : 0) }))
+    .sort((a, b) => b.sc - a.sc || b.x.id - a.x.id).slice(0, 4);
+  if (!scored.length || location.pathname.split('/').pop() !== String(id)) return; // the visitor already moved on
+  pageEl.append(h('section', { class: 'sec' }, h('div', { class: 'wrap' }, h('h2', null, t('similar.title')), grid(scored.map(({ x }) => CARD_OF()[sec](x))))));
+}
+async function afterHome() {
+  const l = store.get('sawa_recent', []); if (!l.length) return;
+  const rows = [];
+  for (const r of l) { const sec = Object.keys(TYPE_OF).find(k => TYPE_OF[k] === r.t); if (!sec) continue; try { const it = (await allItems(r.t)).find(x => x.id === r.id); if (it) rows.push({ sec, it }); } catch {} if (rows.length >= 4) break; }
+  if (!rows.length || curSection !== 'home') return;
+  pageEl.append(h('section', { class: 'sec' }, h('div', { class: 'wrap' }, h('h2', null, t('recent.title')), grid(rows.map(({ sec, it }) => CARD_OF()[sec](it))))));
 }
 async function openFavs() {
   const box = h('div'); const sh = sheet(t('fav.title'), box);

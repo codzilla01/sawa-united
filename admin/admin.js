@@ -146,9 +146,31 @@ async function entityView(type, main) {
   const top = h('div', { class: 'bar' }, h('h1', { style: 'margin:0' }, ent.plural), h('span', { class: 'sp' }), h('button', { class: 'btn gold', onclick: () => form(null) }, `+ إضافة ${ent.label}`));
   const body = h('div');
   main.replaceChildren(top, body);
-  async function load() {
+  let lastList = [];
+  const normQ = s => String(s || '').toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+  const META = ['id', 'type', 'created_at'];
+  // search box + tick boxes + bulk actions over the list that load0() just drew
+  function enhance() {
+    const tbl = body.querySelector('table.tbl'); if (!tbl || !lastList.length || tbl.tBodies[0].rows.length !== lastList.length) return;
+    const rows = [...tbl.tBodies[0].rows], sel = new Set(), canPub = ent.fields.some(f => f.key === 'published');
+    const count = h('span', { class: 'muted' }), actions = h('span', { class: 'row', hidden: true });
+    const upd = () => { const vis = rows.filter(r => !r.hidden).length; count.textContent = vis === rows.length ? rows.length + ' عنصر' : vis + ' من ' + rows.length; actions.hidden = !sel.size; selAll.checked = !!sel.size && rows.every((r, i) => r.hidden || sel.has(i)); bulkN.textContent = sel.size + ' محدد'; };
+    const bulkN = h('b'), selAll = h('input', { type: 'checkbox', 'aria-label': 'تحديد الكل' });
+    const search = h('input', { type: 'search', placeholder: 'بحث في القائمة…', style: 'max-width:260px' });
+    search.addEventListener('input', () => { const q = normQ(search.value); rows.forEach((r, i) => { r.hidden = !!q && !normQ(r.textContent).includes(q); if (r.hidden) sel.delete(i); }); rows.forEach((r, i) => { const c = r.querySelector('.bulkc'); if (c) c.checked = sel.has(i); }); upd(); });
+    selAll.addEventListener('change', () => { rows.forEach((r, i) => { if (r.hidden) return; if (selAll.checked) sel.add(i); else sel.delete(i); r.querySelector('.bulkc').checked = selAll.checked; }); upd(); });
+    tbl.tHead.rows[0].prepend(h('th', null, selAll));
+    rows.forEach((r, i) => { const c = h('input', { type: 'checkbox', class: 'bulkc', 'aria-label': 'تحديد' }); c.addEventListener('change', () => { if (c.checked) sel.add(i); else sel.delete(i); upd(); }); r.prepend(h('td', null, c)); });
+    const run = async (label, fn) => { if (!confirm(label + ' ' + sel.size + ' عنصر؟')) return; let ok = 0, bad = 0; for (const i of [...sel]) { try { await fn(lastList[i]); ok++; } catch (e) { if (e.message === ENDED_MSG) return; bad++; } } delete refCache[type]; toast(ok + ' تم' + (bad ? ' — ' + bad + ' فشل' : ''), !!bad && !ok); load(); };
+    const setPub = v => it => { const d = { ...it, published: v }; META.forEach(k => delete d[k]); return api('/api/admin/items/' + it.id, 'PUT', { data: d }); };
+    if (canPub) actions.append(h('button', { class: 'btn sm', onclick: () => run('نشر', setPub(true)) }, 'نشر المحدد'), h('button', { class: 'btn sm', onclick: () => run('إخفاء', setPub(false)) }, 'إخفاء المحدد'));
+    actions.append(h('button', { class: 'btn sm del', onclick: () => run('حذف نهائي لـ', it => api('/api/admin/items/' + it.id, 'DELETE')) }, 'حذف المحدد'), bulkN);
+    body.prepend(h('div', { class: 'bar', style: 'margin-bottom:10px' }, search, count, actions)); upd();
+  }
+  async function load() { await load0(); enhance(); }
+  async function load0() {
     body.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…'));
-    let list; try { list = await api('/api/admin/items?type=' + type); } catch (e) { body.replaceChildren(h('p', { class: 'errs' }, 'تعذر التحميل')); return; }
+    let list; try { list = lastList = await api('/api/admin/items?type=' + type); } catch (e) { body.replaceChildren(h('p', { class: 'errs' }, 'تعذر التحميل')); return; }
     const cols = ent.list.map(k => ent.fields.find(f => f.key === k)).filter(Boolean);
     const hasImg = ent.fields.some(f => f.key === 'images');
     if (!list.length) { body.replaceChildren(h('p', { class: 'muted' }, 'لا توجد عناصر بعد. اضغط «إضافة» للبدء.')); return; }
