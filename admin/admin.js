@@ -312,7 +312,16 @@ async function dashboardView(main) {
     const kpi = (l, v) => h('div', { class: 'kpi' }, h('small', null, l), h('b', null, v.toLocaleString('en')));
     const topTbl = (title, rows) => h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, title), rows.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'العنصر'), h('th', null, 'المشاهدات'), h('th', null, 'نقرات واتساب'), h('th', null, 'طلبات'))), h('tbody', null, rows.map(r => h('tr', null, h('td', null, r.name), h('td', null, r.views), h('td', null, r.wa), h('td', null, r.leads || 0))))) : h('p', { class: 'muted' }, 'لا توجد بيانات في هذه الفترة.'));
     out.replaceChildren(
-      h('div', { class: 'grid4' }, kpi('إجمالي الزيارات', T.views), kpi('الصفحة الرئيسية', T.home), kpi('قسم السيارات', T.cars), kpi('القسم العقاري', T.realestate), kpi('الحبوب والبقوليات', T.grains), kpi('خدمات البترول', T.petroleum), kpi('زيارات صفحات التفاصيل', T.detail), kpi('نقرات واتساب', T.wa), kpi('طلبات العملاء', T.leads || 0)),
+      h('div', { class: 'grid4' }, kpi('إجمالي الزيارات', T.views), kpi('الصفحة الرئيسية', T.home), kpi('قسم السيارات', T.cars), kpi('القسم العقاري', T.realestate), kpi('الحبوب والبقوليات', T.grains), kpi('خدمات البترول', T.petroleum), kpi('زيارات صفحات التفاصيل', T.detail), kpi('نقرات واتساب', T.wa), kpi('طلبات العملاء', T.leads || 0), kpi('نسبة التحويل %', T.detail ? Math.round((T.leads + T.wa) / T.detail * 1000) / 10 : 0)),
+      h('div', { class: 'bar' }, h('button', { class: 'btn', onclick: () => {
+        const rows = [['النوع', 'العنصر', 'المشاهدات', 'واتساب', 'طلبات']];
+        for (const t of Object.keys(d.top)) for (const r of d.top[t]) rows.push([t, r.name, r.views, r.wa, r.leads || 0]);
+        const q = c => '"' + String(c).replace(/"/g, '""').replace(/^([=+@-])/, "'$1") + '"';
+        const csv = '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
+        const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+        const l = h('a', { href: u, download: 'stats-' + from.value + '_' + to.value + '.csv' });
+        document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+      } }, 'تصدير CSV')),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'الزيارات ونقرات واتساب'), legend([['الزيارات', COLORS.views], ['نقرات واتساب', COLORS.wa]]), lineChart(d.series.keys, [{ data: d.series.views, color: COLORS.views }, { data: d.series.wa, color: COLORS.wa }])),
       h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'مقارنة زيارات الأقسام عبر الزمن'), legend(secs.map(s => [SEC_NAMES[s], COLORS[s]])), lineChart(d.series.keys, secs.map(s => ({ data: d.series.bySection[s], color: COLORS[s] })))),
       h('div', { class: 'cols2' },
