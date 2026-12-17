@@ -275,3 +275,5 @@ html,body{top:0!important}.goog-text-highlight{background:none!important;box-sha
 .flagship{margin:0 0 26px;padding:14px;border-radius:22px;border:2px solid rgba(255,196,40,.9);box-shadow:0 0 14px rgba(255,196,40,.5),0 0 34px rgba(255,196,40,.25);background:linear-gradient(160deg,var(--feat),var(--ink) 70%)}
 .flag-badge{display:inline-block;margin:0 0 10px;padding:5px 14px;border-radius:999px;background:linear-gradient(135deg,#f1d98b,#d4af5a);color:#1a1405;font-weight:700;font-size:.9rem}
 .flagship .hero-video{border-radius:14px}
+/* hero video must not be dimmed by the image overlay */
+.hero.hv::after{display:none}.hero.hv::before{display:none}.hero.hv .wrap{z-index:2}.hero-video video{filter:none;opacity:1}.hero.hv .hero-panel{background:rgba(7,7,8,.9)}
