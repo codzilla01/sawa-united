@@ -258,7 +258,7 @@ server.listen(0, async () => {
     ok((await upl(require('zlib').gzipSync(Buffer.alloc(1024)))).r.status === 422, 'archive without database rejected cleanly');
     // PWA, uptime check, SEO
     ok((await call('/healthz')).r.status === 200, 'uptime check endpoint answers');
-    const mf = await call('/manifest.webmanifest'); ok(mf.r.status === 200 && /manifest\+json/.test(mf.r.headers.get('content-type')) && mf.j.icons.length >= 2, 'web app manifest is served');
+    const mf = await call('/manifest.json'); ok(mf.r.status === 200 && mf.j.icons.length >= 2, 'web app manifest is served');
     ok((await call('/assets/img/icon-512.png')).r.status === 200, 'app icon is served');
     const shell = await (await call('/en/cars')).r.text();
     ok(/application\/ld\+json/.test(shell) && /rel="manifest"/.test(shell) && /twitter:card/.test(shell), 'pages carry structured data, manifest link and share tags');

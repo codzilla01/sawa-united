@@ -550,7 +550,8 @@ const server = http.createServer(async (req, res) => {
       return file ? serveFile(req, res, file, 'no-store') : send(req, res, 404, 'Not found');
     }
     if (pathname === '/healthz') { try { db.prepare('SELECT 1').get(); return send(req, res, 200, 'ok', { 'Content-Type': MIME['.txt'], 'Cache-Control': 'no-store' }); } catch { return send(req, res, 503, 'db error', { 'Content-Type': MIME['.txt'] }); } } // for uptime monitors
-    if (pathname === '/manifest.webmanifest') return serveFile(req, res, path.join(ROOT, 'public', pathname.slice(1)), 'no-cache');
+    if (pathname === '/manifest.webmanifest' || pathname === '/manifest.json') return serveFile(req, res, path.join(ROOT, 'public', 'manifest.json'), 'no-cache');
+
     if (pathname.startsWith('/assets/')) { const f = safeJoin(path.join(ROOT, 'public', 'assets'), pathname.slice(8)); return f ? serveFile(req, res, f, /\.(js|css)$/.test(f) ? 'no-cache' : 'public, max-age=3600') : send(req, res, 404, 'Not found'); }
     if (pathname.startsWith('/uploads/')) {
       const card = pathname.startsWith('/uploads/w640/'); // /uploads/w640/NAME = card-size copy (in the path, because proxies may ignore query strings)
