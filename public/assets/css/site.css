@@ -271,3 +271,7 @@ html,body{top:0!important}.goog-text-highlight{background:none!important;box-sha
 .hero.hv .kicker{display:none}.hero.hv h1{font-size:clamp(1.15rem,2.6vw,1.7rem);line-height:1.5;max-width:none;margin:0 0 8px;text-align:center}
 .hero.hv .hero-video{border-radius:12px}.hero.hv .row{margin-top:10px;justify-content:center}.hero.hv .herostat{margin-top:10px;gap:16px;justify-content:center}
 @media(max-width:600px){.hero.hv{padding:8px 0}.hero.hv .hero-panel{padding:8px 10px!important}}
+
+.flagship{margin:0 0 26px;padding:14px;border-radius:22px;border:2px solid rgba(255,196,40,.9);box-shadow:0 0 14px rgba(255,196,40,.5),0 0 34px rgba(255,196,40,.25);background:linear-gradient(160deg,var(--feat),var(--ink) 70%)}
+.flag-badge{display:inline-block;margin:0 0 10px;padding:5px 14px;border-radius:999px;background:linear-gradient(135deg,#f1d98b,#d4af5a);color:#1a1405;font-weight:700;font-size:.9rem}
+.flagship .hero-video{border-radius:14px}

@@ -342,10 +342,17 @@ async function pageCar(id) {
       rentalBox(c), availabilityCalendar(c.id), listBlock(t('f.specs'), c.specs), textBlock(t('f.description'), c.description))));
 }
 
+function flagshipVideo(src) {
+  const v = h('video', { src, controls: true, playsinline: true, muted: true, autoplay: true, loop: true, preload: 'auto', onerror: () => box.remove() });
+  v.muted = true; v.defaultMuted = true;
+  const box = h('div', { class: 'flagship' }, h('div', { class: 'flag-badge' }, t('re.flagship')), h('div', { class: 'hero-video' }, v));
+  v.play && v.play().catch(() => {});
+  return box;
+}
 async function pageRealEstate() {
   setMeta(t('re.title'), t('re.sub'));
   const holder = h('div', { class: 'wrap' }, state('loading'));
-  const root = h('div', null, pageHead('realestate', t('re.title'), t('re.sub')), h('section', { class: 'sec', style: 'padding-top:0' }, holder));
+  const root = h('div', null, pageHead('realestate', t('re.title'), t('re.sub')), h('section', { class: 'sec', style: 'padding-top:0' }, S.realestate_video ? h('div', { class: 'wrap' }, flagshipVideo(S.realestate_video)) : null, holder));
   items('property').then(list => {
     const f = { country: '', city: '', ptype: '', status: '', amin: '', amax: '', pmin: '', pmax: '' };
     const out = h('div'), bar = h('div', { class: 'filters' }), { tog, update } = foldFilters(bar, f);
