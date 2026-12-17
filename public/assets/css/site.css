@@ -146,10 +146,12 @@ ul.list{margin:8px 0;padding-inline-start:20px;color:var(--silver)}
 .ftr .cols{display:grid;gap:28px;grid-template-columns:2fr 1fr 1fr}@media(max-width:760px){.ftr .cols{grid-template-columns:1fr}}
 .ftr h4{margin:0 0 10px;color:var(--gt)}.ftr a:hover{color:var(--gt)}.ftr ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;color:var(--silver)}.ftr a{transition:color .2s}
 .ftr .copy{border-top:1px solid var(--line);margin-top:26px;padding-top:16px;color:var(--mute);font-size:.85rem}
-.social-row{display:flex;gap:10px;margin-top:14px}
-.social-btn{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--silver);transition:transform .2s var(--ease),color .2s,border-color .2s,background .2s}
-.social-btn:hover{color:var(--ink);background:linear-gradient(135deg,var(--g1),var(--g3));border-color:transparent;transform:translateY(-2px)}
-.social-ic svg{width:19px;height:19px;fill:currentColor}
+.social-row{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap}
+.social-btn{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--text);transition:transform .2s var(--ease),color .2s,border-color .2s,background .2s,box-shadow .2s}
+.social-btn:hover,.social-btn:focus-visible{color:#fff;border-color:transparent;transform:translateY(-3px);box-shadow:0 8px 18px rgba(0,0,0,.35)}
+.sb-facebook:hover,.sb-facebook:focus-visible{background:#1877f2}.sb-instagram:hover,.sb-instagram:focus-visible{background:linear-gradient(45deg,#f9a03c,#e1306c 50%,#833ab4)}.sb-linkedin:hover,.sb-linkedin:focus-visible{background:#0a66c2}.sb-x:hover,.sb-x:focus-visible{background:#111;box-shadow:0 0 0 1px #555,0 8px 18px rgba(0,0,0,.35)}.sb-youtube:hover,.sb-youtube:focus-visible{background:#f00}.sb-tiktok:hover,.sb-tiktok:focus-visible{background:#111;box-shadow:-2px -2px 0 #25f4ee,2px 2px 0 #fe2c55}
+@media(hover:none){.social-btn:hover{transform:none}}
+.social-ic svg{width:22px;height:22px;fill:currentColor}
 
 /* login modal */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(3px);z-index:90;display:flex;align-items:center;justify-content:center;padding:20px;animation:fade .2s both}
