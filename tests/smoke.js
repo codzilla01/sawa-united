@@ -178,6 +178,7 @@ server.listen(0, async () => {
     ok((await call('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"type":"view","section":"evil"}' })).r.status === 400, 'track validates input');
     const s = (await adm('/api/admin/stats?group=day')).j;
     ok(s.totals.views === 3 && s.totals.wa === 1 && s.totals.detail === 1 && s.top.car[0].views === 1, 'stats from real events');
+    ok(typeof s.top.car[0].leads === 'number', 'stats top items carry a leads count');
     for (const g of ['week', 'month', 'year']) ok((await adm('/api/admin/stats?group=' + g)).j.series.views.reduce((a, b) => a + b, 0) === 3, 'stats group ' + g);
     // settings / translations
     ok((await adm('/api/admin/settings', 'PUT', { company_name: { ar: 'س' }, whatsapp_url: 'javascript:alert(1)' })).r.status === 422, 'settings reject bad URL');

@@ -789,7 +789,7 @@ async function openCmp() {
   try { const b = await api('/api/public/bootstrap'); S = b.settings; OV = b.translations || {}; } catch { root.replaceChildren(state('error')); return; }
   buildHeader(); buildFooter(); autoTranslate();
   pageEl = h('main', { class: 'page', id: 'main' });
-  root.replaceChildren(h('a', { class: 'skip', href: '#main' }, '↓'), hdrEl, pageEl, footEl, waFloat());
+  root.replaceChildren(h('a', { class: 'skip', href: '#main', 'aria-label': 'Skip to content / تخطي إلى المحتوى' }, '↓'), hdrEl, pageEl, footEl, waFloat());
   drawCmpBar();
   if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {}); // the site uses no service worker; drop any left from earlier tests
   route();

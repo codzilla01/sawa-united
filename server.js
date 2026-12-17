@@ -156,7 +156,8 @@ function stats(q) {
   const top = {};
   for (const t of Object.keys(ITEM_TYPES)) {
     const r = db.prepare("SELECT item_id id, SUM(type='view') views, SUM(type='wa') wa FROM events WHERE item_type=? AND item_id IS NOT NULL AND ts>=? AND ts<date(?,'+1 day') GROUP BY item_id ORDER BY views DESC, wa DESC LIMIT 10").all(t, from, to);
-    top[t] = r.map(x => { const it = qItem.get(x.id); const d = it ? JSON.parse(it.data) : null; const nm = d ? (d.name || d.title) : null; return { id: x.id, name: nm ? (nm.ar || nm.en || nm.fr) : `#${x.id} (محذوف)`, views: x.views, wa: x.wa }; });
+    const lc = db.prepare("SELECT COUNT(*) c FROM leads WHERE item_type=? AND item_id=? AND ts>=? AND ts<date(?,'+1 day')");
+    top[t] = r.map(x => { const it = qItem.get(x.id); const d = it ? JSON.parse(it.data) : null; const nm = d ? (d.name || d.title) : null; return { id: x.id, name: nm ? (nm.ar || nm.en || nm.fr) : `#${x.id} (محذوف)`, views: x.views, wa: x.wa, leads: lc.get(t, x.id, from, to).c }; });
   }
   const engagement = SECTIONS.map(s => ({ section: s, views: totals[s], wa: sum(series.waBySection[s]), total: totals[s] + sum(series.waBySection[s]) })).sort((a, b) => b.total - a.total);
   return { from, to, group, totals, series, top, engagement };
