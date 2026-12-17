@@ -218,7 +218,8 @@ const grid = (nodes) => h('div', { class: 'grid reveal' }, nodes);
 /* ---------- pages ---------- */
 function soundBtn(v) {
   const b = h('button', { type: 'button', class: 'vid-sound' }, t('vid.on'));
-  b.addEventListener('click', () => { v.muted = !v.muted; if (!v.muted) { v.volume = 1; v.play && v.play().catch(() => {}); } b.textContent = t(v.muted ? 'vid.on' : 'vid.off'); });
+  b.addEventListener('click', () => { v.muted = !v.muted; if (!v.muted) { v.volume = 1; v.play && v.play().catch(() => {}); } if (!v.muted) b.hidden = true; });
+  v.addEventListener('volumechange', () => { b.hidden = !v.muted; });
   return b;
 }
 async function pageHome() {
