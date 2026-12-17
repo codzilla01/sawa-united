@@ -325,7 +325,7 @@ function rentalBox(c) {
   const msg = () => info && from.value && to.value ? t('msg.rent', { name: ml(c.name), from: fmtDt(from.value), to: fmtDt(to.value), days: num(info.days), price: info.price, notes: notes.value.trim() ? `\n*${t('rent.notes')}:* ${notes.value.trim()}\n` : '' }) : t('msg.car', { name: ml(c.name) });
   return h('div', { class: 'box' }, h('h3', null, t('rent.title')), h('div', { class: 'two' }, h('label', { class: 'f' }, t('rent.pickup'), from), h('label', { class: 'f' }, t('rent.return'), to)), calc,
     h('label', { class: 'f' }, t('rent.notes'), notes),
-    waButton(msg, { section: 'cars', itemType: 'car', itemId: c.id }), quoteButton('car', c.id, ml(c.name), () => ({ from: from.value || undefined, to: to.value || undefined })), h('p', { class: 'note' }, t('rent.note')));
+    waButton(msg, { section: 'cars', itemType: 'car', itemId: c.id }), quoteButton('car', c.id, ml(c.name), () => ({ from: from.value || undefined, to: to.value || undefined })), shareButton(ml(c.name)), h('p', { class: 'note' }, t('rent.note')));
 }
 
 async function pageCar(id) {
@@ -372,7 +372,7 @@ async function pageProperty(id) {
   return h('div', null, crumbs('realestate', ml(p.title)), h('div', { class: 'wrap detail' }, gallery(p.images, false, 'realestate'),
     h('div', { class: 'info' }, h('h1', null, ml(p.title)), badge(p.status), h('div', { class: 'bigprice' }, p.price != null ? money(p.price, p.currency) : t('price.contact')),
       h('div', { class: 'specs' }, spec(t('f.type'), optLabel(p.ptype)), spec(t('f.size'), p.size ? `${num(p.size)} ${t('f.sqm')}` : ''), spec(t('f.country'), optLabel(p.country)), spec(t('f.city'), ml(p.city)), spec(t('f.district'), ml(p.district)), spec(t('f.bedrooms'), p.bedrooms), spec(t('f.bathrooms'), p.bathrooms)),
-      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.property', { name: ml(p.title) }), { section: 'realestate', itemType: 'property', itemId: p.id }), quoteButton('property', p.id, ml(p.title)), mapButton(p)),
+      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.property', { name: ml(p.title) }), { section: 'realestate', itemType: 'property', itemId: p.id }), quoteButton('property', p.id, ml(p.title)), shareButton(ml(p.title)), mapButton(p)),
       textBlock(t('f.description'), p.description), listBlock(t('f.details'), p.details),
       p.videos && p.videos.length ? h('div', { class: 'vids' }, h('h3', null, t('common.videos')), p.videos.map(propVideo)) : null)));
 }
@@ -405,7 +405,7 @@ async function pageProduct(id) {
   return h('div', null, crumbs('grains', ml(p.name)), h('div', { class: 'wrap detail' }, gallery(p.images, true, 'grains'),
     h('div', { class: 'info' }, h('h1', null, ml(p.name)),
       h('div', { class: 'specs' }, spec(t('f.category'), cat ? ml(cat.name) : ''), spec(t('f.origin'), ml(p.origin)), spec(t('f.packaging'), ml(p.packaging)), spec(t('f.quantity'), p.quantity)),
-      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.product', { name: ml(p.name) }), { section: 'grains', itemType: 'product', itemId: p.id }), quoteButton('product', p.id, ml(p.name))),
+      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.product', { name: ml(p.name) }), { section: 'grains', itemType: 'product', itemId: p.id }), quoteButton('product', p.id, ml(p.name)), shareButton(ml(p.name))),
       textBlock(t('f.description'), p.description), listBlock(t('f.specs'), p.specs),
       rts.length ? h('div', null, h('h3', null, t('gr.routes')), h('div', { style: 'display:grid;gap:12px' }, rts.map(r => routeCard(r, 'grains')))) : null)));
 }
@@ -428,7 +428,7 @@ async function pageService(id) {
   setMeta(ml(s.name), ml(s.description).slice(0, 160)); track('view', 'petroleum', 'petservice', s.id);
   const rts = routes.filter(r => r.section === 'petroleum' && r.service_id === s.id);
   return h('div', null, crumbs('petroleum', ml(s.name)), h('div', { class: 'wrap detail' }, gallery(s.images, false, 'petroleum'),
-    h('div', { class: 'info' }, h('h1', null, ml(s.name)), h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.service', { name: ml(s.name) }), { section: 'petroleum', itemType: 'petservice', itemId: s.id }), quoteButton('petservice', s.id, ml(s.name))),
+    h('div', { class: 'info' }, h('h1', null, ml(s.name)), h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.service', { name: ml(s.name) }), { section: 'petroleum', itemType: 'petservice', itemId: s.id }), quoteButton('petservice', s.id, ml(s.name)), shareButton(ml(s.name))),
       textBlock(t('f.description'), s.description), textBlock(t('f.marketing'), s.marketing), listBlock(t('f.derivatives'), s.derivatives), listBlock(t('f.coverage'), s.coverage), textBlock(t('f.logistics'), s.logistics),
       rts.length ? h('div', null, h('h3', null, t('pe.routes')), h('div', { style: 'display:grid;gap:12px' }, rts.map(r => routeCard(r, 'petroleum')))) : null)));
 }
@@ -508,7 +508,9 @@ function buildHeader() {
   tbtn.setAttribute('aria-label', t(document.documentElement.dataset.theme === 'light' ? 'theme.dark' : 'theme.light'));
   favBadge = h('span', { class: 'favcount', hidden: !favs().length }, favs().length || '');
   const fbtn = h('button', { class: 'tbtn favbtn', type: 'button', 'aria-label': t('fav.title'), onclick: openFavs }, '♡', favBadge);
-  hdrEl = h('header', { class: 'hdr' }, h('div', { class: 'wrap' }, logo, navEl, fbtn, tbtn, burger));
+  const sbtn = h('button', { class: 'tbtn', type: 'button', 'aria-label': t('search.btn'), onclick: openSearch }, '⌕');
+  sbtn.style.fontSize = '1.45rem';
+  hdrEl = h('header', { class: 'hdr' }, h('div', { class: 'wrap' }, logo, navEl, sbtn, fbtn, tbtn, burger));
 }
 const SOCIAL_SVG = {
   facebook: '<path d="M14 9h3V5.5h-3C11.8 5.5 10 7.3 10 9.5V11H8v3h2v6h3v-6h2.6l.4-3H13V9.4c0-.3.2-.4.5-.4Z"/>',
@@ -666,6 +668,42 @@ function sheet(title, ...kids) {
     h('div', { class: 'sheet-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('div', { class: 'sheet-h' }, h('h3', null, title), h('button', { type: 'button', class: 'btn btn-line', onclick: close, 'aria-label': t('fav.close') }, '✕')), ...kids));
   ov.addEventListener('click', e => { if (e.target.closest && e.target.closest('a[data-link]')) ov.remove(); }); // following a link closes the sheet
   document.body.appendChild(ov); return { close, ov };
+}
+// Site-wide search: runs in the browser over the already-public lists (Arabic spelling variants are treated alike)
+const norm = x => String(x == null ? '' : x).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[إأآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
+const SEC_LABEL = { car: 'nav.cars', property: 'nav.realestate', product: 'nav.grains', petservice: 'nav.petroleum' };
+async function openSearch() {
+  const input = h('input', { type: 'search', class: 'searchin', placeholder: t('search.ph'), autocomplete: 'off', 'aria-label': t('search.title'), maxlength: 80 });
+  const box = h('div', { class: 'searchres', 'aria-live': 'polite' }, h('p', { class: 'muted' }, t('search.hint')));
+  const sh = sheet(t('search.title'), input, box);
+  input.focus();
+  let all = null; const load = async () => all ||= (await Promise.all(Object.keys(SEC_OF).map(async ty => { try { return (await allItems(ty)).map(it => ({ ty, it })); } catch { return []; } }))).flat();
+  let timer = null;
+  const run = async () => {
+    const q = norm(input.value); if (q.length < 2) { box.replaceChildren(h('p', { class: 'muted' }, t('search.hint'))); return; }
+    const words = q.split(' ').filter(Boolean); const items = await load();
+    const scored = items.map(({ ty, it }) => {
+      const title = norm([it.name && it.name.ar, it.name && it.name[lang], it.title && it.title.ar, it.title && it.title[lang]].join(' '));
+      const other = norm([it.brand, it.model, it.year, it.city && it.city.ar, it.city && it.city[lang], it.district && it.district.ar, it.description && (it.description[lang] || it.description.ar), it.country, t(SEC_LABEL[ty])].join(' '));
+      let sc = 0; for (const w of words) { if (title.includes(w)) sc += 3; else if (other.includes(w)) sc += 1; else return null; }
+      return { ty, it, sc };
+    }).filter(Boolean).sort((a, b) => b.sc - a.sc).slice(0, 24);
+    box.replaceChildren(...(scored.length ? scored.map(({ ty, it }) => { const img = it.images && it.images[0];
+      return link(sectionPath(SEC_OF[ty], it.id), 'favrow searchrow', img ? h('img', { src: small(img), alt: '', loading: 'lazy', width: 64, height: 48 }) : h('span', { class: 'favph' }, icon(SEC_OF[ty])),
+        h('span', null, h('b', null, ml(it.name || it.title)), h('small', { class: 'muted', style: 'display:block' }, [t(SEC_LABEL[ty]), ml(it.city)].filter(Boolean).join(' · ')))); }) : [h('p', { class: 'muted' }, t('search.empty'))]));
+  };
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 120); });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { const a = box.querySelector('a'); if (a) a.click(); } });
+}
+// Share this page: the phone's share sheet when available, otherwise copy the link
+function shareButton(title) {
+  const b = h('button', { type: 'button', class: 'btn btn-line' }, '↗ ' + t('share.btn'));
+  b.addEventListener('click', async () => {
+    const data = { title, url: location.href };
+    try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(location.href); b.textContent = t('share.copied'); setTimeout(() => { b.textContent = '↗ ' + t('share.btn'); }, 2500); } catch { prompt(t('share.btn'), location.href); }
+  });
+  return b;
 }
 async function openFavs() {
   const box = h('div'); const sh = sheet(t('fav.title'), box);

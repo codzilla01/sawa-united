@@ -276,6 +276,8 @@ server.listen(0, async () => {
     ok((await lead({ name: 'Tester Two', phone: '01012345678' })).r.status === 201 && (await lead({ name: 'Tester Three', phone: '01012345678' })).r.status === 201 && (await lead({ name: 'Tester Four', phone: '01012345678' })).r.status === 429, 'a visitor is rate-limited after 3 requests in 10 minutes');
     ok((await adm('/api/admin/leads/' + ll.j[0].id, 'PUT', { status: 'done' })).r.status === 200 && (await adm('/api/admin/leads?status=new')).j.length === 2, 'a request can be marked as followed up');
     ok((await call('/api/admin/leads/export')).r.status === 200, 'requests export as CSV');
+    ok((await adm('/api/admin/leads/' + ll.j[0].id, 'PUT', { note: 'called him, quoted 500' })).r.status === 200 && (await adm('/api/admin/leads')).j.find(l => l.id === ll.j[0].id).note === 'called him, quoted 500', 'a note can be saved on a request');
+    ok((await adm('/api/admin/leads/' + ll.j[0].id, 'PUT', { note: '' })).r.status === 200 && (await adm('/api/admin/leads')).j.find(l => l.id === ll.j[0].id).note === null, 'a note can be cleared');
     // email alert for a new request (fake SMTP server)
     const got = []; const smtp = require('net').createServer(sock => {
       let data = false, msg = ''; sock.write('220 fake\r\n');

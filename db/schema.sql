@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS leads(
   name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT, message TEXT,
   date_from TEXT, date_to TEXT, lang TEXT,
   status TEXT NOT NULL DEFAULT 'new',
-  ip_hash TEXT
+  ip_hash TEXT,
+  note TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_leads_ts ON leads(ts);
 

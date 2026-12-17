@@ -445,6 +445,7 @@ function sitemap(req) {
 }
 
 /* ---------- quote / booking requests ---------- */
+try { if (!db.prepare('PRAGMA table_info(leads)').all().some(c => c.name === 'note')) db.exec('ALTER TABLE leads ADD COLUMN note TEXT'); } catch {} // older databases get the notes column
 const mail = require('./lib/mail');
 // Email the owner when a request arrives (only if SMTP is configured; never delays or fails the visitor's request)
 function notifyLead(l) {
@@ -487,8 +488,10 @@ route('GET', /^\/api\/admin\/leads\/export$/, (req, res) => {
   send(req, res, 200, csv, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="sawa-requests.csv"', 'Cache-Control': 'no-store' });
 }, { admin: true });
 route('PUT', /^\/api\/admin\/leads\/(\d+)$/, async (req, res, { params }) => {
-  const b = await readJson(req, 1024); const st = b.status === 'done' ? 'done' : 'new';
-  db.prepare('UPDATE leads SET status=? WHERE id=?').run(st, Number(params[0])); json(req, res, 200, { ok: true });
+  const b = await readJson(req, 4096); const id = Number(params[0]);
+  if (typeof b.note === 'string') db.prepare('UPDATE leads SET note=? WHERE id=?').run(clip(b.note, 1000) || null, id);
+  if (b.status === 'done' || b.status === 'new') db.prepare('UPDATE leads SET status=? WHERE id=?').run(b.status, id);
+  json(req, res, 200, { ok: true });
 }, { admin: true });
 route('DELETE', /^\/api\/admin\/leads\/(\d+)$/, (req, res, { params }) => { db.prepare('DELETE FROM leads WHERE id=?').run(Number(params[0])); json(req, res, 200, { ok: true }); }, { admin: true });
 
