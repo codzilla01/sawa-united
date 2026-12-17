@@ -1,5 +1,5 @@
-﻿{
+{
   "version": 2,
-  "functions": { "api/index.js": { "includeFiles": "{public,admin,db,lib}/**" } },
+  "functions": { "api/index.js": { "includeFiles": "{public,admin,db,lib,vercel-seed}/**", "maxDuration": 30 } },
   "rewrites": [{ "source": "/(.*)", "destination": "/api/index.js" }]
 }

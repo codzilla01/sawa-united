@@ -1,0 +1,13 @@
+data/
+uploads/
+.env
+node_modules/
+*.zip
+*.tar.gz
+bms/
+upload-to-github/
+live-patch/
+sawa-backup*
+sawa-united-deploy/
+.claude/
+tests/

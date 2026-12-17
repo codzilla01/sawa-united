@@ -24,6 +24,15 @@ const ITEM_TYPES = { car: 'cars', property: 'realestate', product: 'grains', pet
 const PUBLIC_TYPES = ['car', 'property', 'category', 'product', 'route', 'petservice'];
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+// Read-only starter content shipped with the code (used on hosts with no persistent disk, e.g. Vercel):
+// vercel-seed/sawa.db is copied to the database path the first time, and vercel-seed/uploads is served as a fallback for photos.
+const SEED_DIR = path.join(ROOT, 'vercel-seed'), SEED_UPLOADS = path.join(SEED_DIR, 'uploads');
+{
+  const dbPath = path.resolve(process.env.DB_PATH || path.join(ROOT, 'data', 'sawa.db'));
+  if (!process.env.SAWA_NO_LISTEN || process.env.SAWA_SEED) {
+    try { if (!fs.existsSync(dbPath) && fs.existsSync(path.join(SEED_DIR, 'sawa.db'))) { fs.mkdirSync(path.dirname(dbPath), { recursive: true }); fs.copyFileSync(path.join(SEED_DIR, 'sawa.db'), dbPath); } } catch (e) { console.error('seed copy failed', e.message); }
+  }
+}
 const db = openDb(process.env.DB_PATH || path.join(ROOT, 'data', 'sawa.db'));
 const auth = createAuth(db);
 const DB_FILE = path.resolve(process.env.DB_PATH || path.join(ROOT, 'data', 'sawa.db'));
@@ -255,6 +264,7 @@ route('POST', /^\/api\/track$/, async (req, res) => {
 
 // auth
 route('POST', /^\/api\/auth\/enter$/, async (req, res, ctx) => {
+  if (process.env.SAWA_DISABLE_ADMIN === '1') return fail(req, res, 404, 'not found'); // public preview hosts: no admin entry
   if (auth.session(ctx.token)) return json(req, res, 200, { ok: true }); // this browser is already the active admin
   let code; try { const b = await readJson(req, 256); code = b && typeof b.code === 'string' ? b.code : undefined; } catch {} // body is optional (plain hold-logo has none)
   const r = auth.enter(code, clientIp(req));
@@ -454,8 +464,10 @@ const server = http.createServer(async (req, res) => {
     if (pathname.startsWith('/assets/')) { const f = safeJoin(path.join(ROOT, 'public', 'assets'), pathname.slice(8)); return f ? serveFile(req, res, f, /\.(js|css)$/.test(f) ? 'no-cache' : 'public, max-age=3600') : send(req, res, 404, 'Not found'); }
     if (pathname.startsWith('/uploads/')) {
       const card = pathname.startsWith('/uploads/w640/'); // /uploads/w640/NAME = card-size copy (in the path, because proxies may ignore query strings)
-      let f = safeJoin(UPLOAD_DIR, pathname.slice(card ? 14 : 9));
+      const rel = pathname.slice(card ? 14 : 9);
+      let f = safeJoin(UPLOAD_DIR, rel);
       if (f) f = lighterImage(f, card ? '640' : ''); // a lighter copy of a heavy photo, when one exists
+      if (f && !fs.existsSync(f) && fs.existsSync(SEED_UPLOADS)) { const g = safeJoin(SEED_UPLOADS, rel); if (g) f = lighterImage(g, card ? '640' : ''); } // photos shipped with the code
       return f ? serveFile(req, res, f, 'public, max-age=2592000, immutable') : send(req, res, 404, 'Not found');
     }
     if (pathname === '/robots.txt') return send(req, res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${SITE_URL || 'http://' + req.headers.host}/sitemap.xml\n`, { 'Content-Type': MIME['.txt'] });
