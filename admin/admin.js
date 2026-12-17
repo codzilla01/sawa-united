@@ -469,6 +469,7 @@ async function healthView(main) {
   const edit = r => r.type === 'settings' ? h('button', { class: 'btn sm', onclick: () => go('settings') }, 'الإعدادات') : h('button', { class: 'btn sm', onclick: () => go(r.type) }, 'فتح القسم');
   main.replaceChildren(h('h1', null, 'صحة المحتوى'),
     h('p', { class: 'muted' }, 'آخر نسخة احتياطية على السيرفر: ' + (ago(d.lastBackup) || 'لا توجد') + ' (' + d.backupCount + ' نسخة). آخر نسخة كاملة نزّلتها: ' + (ago(d.lastFullDownload) || 'لم تنزّل بعد') + '.'),
+    h('p', { class: 'muted' }, d.emailAlerts ? '✉ إشعارات البريد للطلبات الجديدة: مفعّلة.' : '✉ إشعارات البريد للطلبات الجديدة: غير مفعّلة (تظهر الطلبات في صفحة «طلبات العملاء» فقط).'),
     d.missingImages.length ? h('div', null, h('p', { class: 'errs' }, d.missingImages.length + ' صورة مرتبطة بالمحتوى لكنها غير موجودة. أعد رفعها من صفحة العنصر.'),
       h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'النوع'), h('th', null, 'العنصر'), h('th', null, 'الملف المفقود'), h('th'))),
         h('tbody', null, d.missingImages.map(r => h('tr', null, h('td', null, r.type === 'settings' ? 'إعدادات' : TYPE_AR[r.type] || r.type), h('td', null, r.title || '#' + r.id), h('td', { dir: 'ltr' }, r.file), h('td', null, edit(r))))))))

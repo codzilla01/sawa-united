@@ -276,6 +276,23 @@ server.listen(0, async () => {
     ok((await lead({ name: 'Tester Two', phone: '01012345678' })).r.status === 201 && (await lead({ name: 'Tester Three', phone: '01012345678' })).r.status === 201 && (await lead({ name: 'Tester Four', phone: '01012345678' })).r.status === 429, 'a visitor is rate-limited after 3 requests in 10 minutes');
     ok((await adm('/api/admin/leads/' + ll.j[0].id, 'PUT', { status: 'done' })).r.status === 200 && (await adm('/api/admin/leads?status=new')).j.length === 2, 'a request can be marked as followed up');
     ok((await call('/api/admin/leads/export')).r.status === 200, 'requests export as CSV');
+    // email alert for a new request (fake SMTP server)
+    const got = []; const smtp = require('net').createServer(sock => {
+      let data = false, msg = ''; sock.write('220 fake\r\n');
+      sock.on('data', d => { const s = d.toString(); if (data) { msg += s; if (/\r\n\.\r\n$/.test(msg)) { data = false; got.push(msg); sock.write('250 ok\r\n'); } return; }
+        for (const l of s.split('\r\n').filter(Boolean)) { if (/^EHLO/.test(l)) sock.write('250 hi\r\n'); else if (/^AUTH/.test(l)) sock.write('334 VXNlcg==\r\n'); else if (/^[A-Za-z0-9+/=]+$/.test(l) && !/^(DATA|QUIT)$/.test(l)) sock.write(got.authed ? '235 ok\r\n' : (got.authed = true, '334 UGFzcw==\r\n')); else if (/^DATA/.test(l)) { data = true; sock.write('354 go\r\n'); } else if (/^QUIT/.test(l)) { sock.write('221 bye\r\n'); sock.end(); } else sock.write('250 ok\r\n'); } });
+    });
+    await new Promise(r => smtp.listen(0, '127.0.0.1', r));
+    Object.assign(process.env, { SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtp.address().port), SMTP_SECURE: 'none', SMTP_USER: 'bot@example.com', SMTP_PASS: 'x', NOTIFY_EMAIL: 'owner@example.com' });
+    ok((await adm('/api/admin/health')).j.emailAlerts === true, 'health reports that email alerts are on');
+    db.prepare('DELETE FROM leads').run(); // reset the per-visitor limit used by the checks above
+    await call('/api/public/leads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'sawa' }, body: JSON.stringify({ name: 'Mail Tester\r\nBcc: evil@x.com', phone: '01099887766', message: 'hi' }) });
+    for (let i = 0; i < 40 && !got.length; i++) await new Promise(r => setTimeout(r, 50));
+    const mailText = got[0] ? Buffer.from(got[0].split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString('utf8') : '';
+    ok(got.length === 1 && /Mail Tester/.test(mailText) && /01099887766/.test(mailText), 'a new request is emailed to the owner');
+    ok(!/^Bcc:/mi.test(got[0] ? got[0].split('\r\n\r\n')[0] : ''), 'line breaks in the name cannot inject mail headers');
+    for (const k of ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'NOTIFY_EMAIL']) delete process.env[k];
+    smtp.close();
     // content health, audit log, restore comparison
     const hl = await adm('/api/admin/health');
     ok(hl.r.status === 200 && Array.isArray(hl.j.missingImages) && 'lastFullDownload' in hl.j, 'health endpoint answers');

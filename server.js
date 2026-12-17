@@ -445,6 +445,17 @@ function sitemap(req) {
 }
 
 /* ---------- quote / booking requests ---------- */
+const mail = require('./lib/mail');
+// Email the owner when a request arrives (only if SMTP is configured; never delays or fails the visitor's request)
+function notifyLead(l) {
+  if (!mail.config()) return;
+  const digits = String(l.phone).replace(/[^\d+]/g, '').replace(/^\+/, '').replace(/^00/, '').replace(/^0(\d{9,10})$/, '20$1');
+  const text = ['طلب جديد من الموقع' + (l.kind === 'booking' ? ' (حجز)' : ' (عرض سعر)'), '',
+    'الاسم: ' + l.name, 'الهاتف: ' + l.phone, l.email ? 'البريد: ' + l.email : '', l.item_title ? 'بخصوص: ' + l.item_title : '',
+    l.date_from ? 'من: ' + l.date_from + (l.date_to ? '  إلى: ' + l.date_to : '') : '', l.message ? 'الرسالة: ' + l.message : '', '',
+    'واتساب: https://wa.me/' + digits, 'لوحة الإدارة ← طلبات العملاء'].filter(x => x !== '').join('\n');
+  mail.send({ subject: 'طلب جديد: ' + l.name + (l.item_title ? ' — ' + l.item_title : ''), text }).catch(e => console.error('lead email failed:', e.message));
+}
 const LEAD_TYPES = { car: 'cars', property: 'realestate', product: 'grains', petservice: 'petroleum' };
 const clip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, n);
 const ipHash = ip => crypto.createHash('sha256').update('sawa-lead:' + ip).digest('hex').slice(0, 16);
@@ -462,6 +473,7 @@ route('POST', /^\/api\/public\/leads$/, async (req, res) => {
   const kind = b.kind === 'booking' ? 'booking' : 'quote';
   const r = db.prepare('INSERT INTO leads(kind,item_type,item_id,item_title,name,phone,email,message,date_from,date_to,lang,ip_hash) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
     .run(kind, itemType, itemId, title, name, phone, email || null, message || null, date(b.from), date(b.to), LANGS.includes(b.lang) ? b.lang : null, h);
+  notifyLead({ kind, item_title: title, name, phone, email, message, date_from: date(b.from), date_to: date(b.to) });
   json(req, res, 201, { ok: true, id: Number(r.lastInsertRowid) });
 });
 route('GET', /^\/api\/admin\/leads$/, (req, res, { query }) => {
@@ -516,7 +528,7 @@ route('GET', /^\/api\/admin\/audit$/, (req, res, { query }) => json(req, res, 20
 route('GET', /^\/api\/admin\/health$/, (req, res) => {
   const m = k => { const r = db.prepare('SELECT value FROM meta WHERE key=?').get(k); return r ? r.value : null; };
   const list = backups.list();
-  json(req, res, 200, { newLeads: db.prepare("SELECT COUNT(*) c FROM leads WHERE status='new'").get().c, missingImages: missingImages(), lastFullDownload: m('last_full_download'), lastBackup: list[0] ? list[0].created : null, backupCount: list.length });
+  json(req, res, 200, { emailAlerts: !!mail.config(), newLeads: db.prepare("SELECT COUNT(*) c FROM leads WHERE status='new'").get().c, missingImages: missingImages(), lastFullDownload: m('last_full_download'), lastBackup: list[0] ? list[0].created : null, backupCount: list.length });
 }, { admin: true });
 
 /* ---------- server ---------- */
