@@ -224,7 +224,8 @@ async function pageHome() {
   // The DB can point at an upload file that no longer exists on disk (e.g. after a data restore with no binaries);
   // fall back to the plain gradient hero instead of a photo frame with nothing in it.
   const heroImg = S.hero_image ? h('img', { src: S.hero_image, alt: '', class: 'hero-bg', onerror: () => { heroImg.remove(); hero.classList.remove('img'); } }) : null;
-  const heroVid = S.hero_video ? h('div', { class: 'hero-video' }, h('video', { src: S.hero_video, controls: true, playsinline: true, preload: 'metadata', onerror: () => { heroVid.remove(); hero.classList.remove('hv'); } })) : null;
+  const heroVid = S.hero_video ? h('div', { class: 'hero-video' }, h('video', { src: S.hero_video, controls: true, playsinline: true, muted: true, autoplay: true, loop: true, preload: 'auto', onerror: () => { heroVid.remove(); hero.classList.remove('hv'); } })) : null;
+  if (heroVid) { const hv = heroVid.firstChild; hv.muted = true; hv.defaultMuted = true; hv.play && hv.play().catch(() => {}); }
   const wrapEl = h('div', { class: 'wrap' });
   const hero = h('section', { class: 'hero' + (S.hero_image ? ' img' : '') + (heroVid ? ' hv' : '') }, heroImg, wrapEl);
   wrapEl.append(h('div', { class: 'hero-panel' }, ml(S.tagline) ? h('div', { class: 'kicker' }, co) : null, h('h1', null, ml(S.tagline) || co), heroVid,
