@@ -186,6 +186,19 @@ server.listen(0, async () => {
     await adm('/api/admin/translations', 'PUT', { ar: { wa: 'واتساب مخصص' }, en: {}, fr: {} });
     ok((await call('/api/public/bootstrap')).j.translations.ar.wa === 'واتساب مخصص', 'translation override');
     ok((await call('/sitemap.xml')).r.status === 200, 'sitemap');
+    {
+      const q1 = await adm('/api/admin/items', 'POST', { type: 'faq', data: { question: { ar: 'كيف أحجز سيارة؟', en: 'How do I book?', fr: '' }, answer: { ar: 'عبر واتساب أو نموذج الطلب.', en: 'Via WhatsApp or the request form.', fr: '' }, published: true } });
+      const q2 = await adm('/api/admin/items', 'POST', { type: 'faq', data: { question: { ar: 'سؤال مخفي' }, answer: { ar: 'لا يظهر' }, published: false } });
+      ok(q1.r.status === 201 && q2.r.status === 201, 'faq items can be created');
+      ok((await adm('/api/admin/items', 'POST', { type: 'faq', data: { question: { ar: 'بلا جواب' } } })).r.status === 422, 'faq answer is required');
+      const pub = (await call('/api/public/items?type=faq')).j;
+      ok(Array.isArray(pub) && pub.length === 1 && pub[0].question.ar === 'كيف أحجز سيارة؟', 'public faq list hides unpublished');
+      const pg = await (await fetch(B + '/ar/faq')).text();
+      ok(pg.includes('FAQPage') && pg.includes('كيف أحجز سيارة؟') && !pg.includes('سؤال مخفي'), 'faq page has FAQPage JSON-LD for published questions only');
+      ok(/<link rel="canonical" href="[^"]*\/ar\/faq">/.test(pg), 'faq canonical url');
+      ok((await fetch(B + '/ar/faq/5')).status === 404, 'faq has no detail pages');
+      ok((await (await fetch(B + '/sitemap.xml')).text()).includes('/en/faq'), 'sitemap lists the faq page');
+    }
     // Excel import
     const { writeXlsx } = require('../lib/xlsx'); const importer = require('../lib/importer');
     const tpl = await call('/api/admin/import/template?type=property');

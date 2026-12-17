@@ -466,7 +466,7 @@ function forceSetPasswordView() {
 /* ---------- shell ---------- */
 // ---------- protection: safe restore, content health, audit log ----------
 
-const TYPE_AR = { car: 'السيارات', property: 'العقارات', product: 'المنتجات', category: 'التصنيفات', route: 'المسارات', petservice: 'خدمات البترول', blocked: 'فترات الحجز' };
+const TYPE_AR = { car: 'السيارات', property: 'العقارات', product: 'المنتجات', category: 'التصنيفات', route: 'المسارات', petservice: 'خدمات البترول', faq: 'الأسئلة الشائعة', blocked: 'فترات الحجز' };
 // Restore never runs blindly: show what would change, and require typing a word to confirm.
 async function restoreModal(id, after) {
   let c; try { c = await api('/api/admin/backups/' + id + '/compare'); } catch { toast('تعذر قراءة النسخة', true); return; }
@@ -544,7 +544,7 @@ async function auditView(main) {
     rows.length ? h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'الوقت'), h('th', null, 'العملية'), h('th', null, 'التفاصيل'), h('th', null, 'العنوان'), h('th', null, 'النتيجة'))),
       h('tbody', null, rows.map(r => h('tr', null, h('td', { dir: 'ltr' }, new Date(r.ts.replace(' ', 'T') + 'Z').toLocaleString('ar-EG')), h('td', null, r.action), h('td', null, r.detail || ''), h('td', { dir: 'ltr' }, r.ip || ''), h('td', { style: 'color:var(--' + (r.ok ? 'ok' : 'bad') + ')' }, r.ok ? 'تم' : 'فشل')))))) : h('p', { class: 'muted' }, 'لا توجد عمليات مسجلة بعد.'));
 }
-const NAV = [['dashboard', 'الإحصائيات'], ['car', null], ['blocked', null], ['|'], ['property', null], ['|'], ['category', null], ['product', null], ['route', null], ['|'], ['petservice', null], ['|'], ['import', 'استيراد من Excel'], ['settings', 'المحتوى والإعدادات'], ['translations', 'الترجمات'], ['leads', 'طلبات العملاء'], ['health', 'صحة المحتوى'], ['audit', 'سجل التعديلات'], ['backup', 'النسخ الاحتياطي'], ['account', 'الحساب']];
+const NAV = [['dashboard', 'الإحصائيات'], ['car', null], ['blocked', null], ['|'], ['property', null], ['|'], ['category', null], ['product', null], ['route', null], ['|'], ['petservice', null], ['|'], ['faq', null], ['|'], ['import', 'استيراد من Excel'], ['settings', 'المحتوى والإعدادات'], ['translations', 'الترجمات'], ['leads', 'طلبات العملاء'], ['health', 'صحة المحتوى'], ['audit', 'سجل التعديلات'], ['backup', 'النسخ الاحتياطي'], ['account', 'الحساب']];
 function go(v) { view = v; render(); }
 function render() {
   if (me.mustSetPassword) return forceSetPasswordView();

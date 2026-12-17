@@ -410,6 +410,17 @@ async function pageProduct(id) {
       rts.length ? h('div', null, h('h3', null, t('gr.routes')), h('div', { style: 'display:grid;gap:12px' }, rts.map(r => routeCard(r, 'grains')))) : null)));
 }
 
+async function pageFaq() {
+  setMeta(t('faq.title'), t('faq.sub'));
+  const list = h('div', { class: 'faq' }, state('loading'));
+  const root = h('div', null, h('section', { class: 'sec' }, h('div', { class: 'wrap' }, h('div', { class: 'sechead' }, h('div', null, h('h1', null, t('faq.title')), h('p', { class: 'sub' }, t('faq.sub')))), list)));
+  items('faq').then(qs => {
+    const ok = qs.filter(q => ml(q.question) && ml(q.answer));
+    list.replaceChildren(...(ok.length ? ok.map(q => h('details', null, h('summary', null, ml(q.question)), h('div', { class: 'ans' }, ml(q.answer)))) : [state('empty')]));
+  }).catch(() => list.replaceChildren(state('error')));
+  return root;
+}
+
 async function pagePetroleum() {
   setMeta(t('pe.title'), t('pe.sub'));
   const holder = h('div', { class: 'wrap' }, state('loading'));
@@ -522,10 +533,12 @@ const SOCIAL_SVG = {
 };
 function socialIcon(k) { const s = h('span', { class: 'social-ic', 'aria-hidden': 'true' }); s.innerHTML = `<svg viewBox="0 0 24 24">${SOCIAL_SVG[k] || ''}</svg>`; return s; }
 function buildFooter() {
+  const faqLi = h('li', { hidden: true }, link(L('/faq'), '', t('faq.title')));
+  items('faq').then(l => { if (l.some(q => ml(q.question) && ml(q.answer))) faqLi.hidden = false; }).catch(() => {});
   const socials = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['x', 'X'], ['youtube', 'YouTube'], ['tiktok', 'TikTok']].filter(([k]) => S['social_' + k]);
   footEl = h('footer', { class: 'ftr' }, h('div', { class: 'wrap' }, h('div', { class: 'cols' },
     h('div', null, h('img', { src: S.logo || '/assets/img/logo.png', onerror: logoFallback, alt: ml(S.company_name), height: 80, style: 'height:80px;width:auto;margin-bottom:12px' }), h('p', { style: 'color:var(--silver);margin:0 0 14px' }, ml(S.tagline)), waButton(t('msg.general', { company: ml(S.company_name) }))),
-    h('div', null, h('h4', null, t('footer.sections')), h('ul', null, ['cars', 'realestate', 'grains', 'petroleum'].map(s => h('li', null, link(sectionPath(s), '', t('nav.' + s)))))),
+    h('div', null, h('h4', null, t('footer.sections')), h('ul', null, ['cars', 'realestate', 'grains', 'petroleum'].map(s => h('li', null, link(sectionPath(s), '', t('nav.' + s)))), faqLi)),
     h('div', null, h('h4', null, t('footer.about')), h('ul', null, ml(S.hq) ? h('li', null, `${t('footer.hq')}: ${ml(S.hq)}`) : null, [S.phone, S.phone2].filter(Boolean).map((ph, i) => h('li', null, i === 0 ? `${t('footer.phone')}: ` : '', h('a', { href: 'tel:' + ph.replace(/[^\d+]/g, ''), dir: 'ltr' }, ph))), S.email ? h('li', null, h('a', { href: 'mailto:' + S.email }, S.email)) : null),
       socials.length ? h('div', { class: 'social-row' }, socials.map(([k, n]) => h('a', { href: S['social_' + k], target: '_blank', rel: 'noopener noreferrer', 'aria-label': n, class: 'social-btn' }, socialIcon(k)))) : null)),
     h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${ml(S.company_name)}. ${t('footer.rights')}`)));
@@ -611,10 +624,10 @@ function switchLang(l) {
 }
 
 /* ---------- router ---------- */
-const ROUTE_RE = /^\/(ar|en|fr)(?:\/(cars|real-estate|grains|petroleum)(?:\/(\d+))?)?\/?$/;
+const ROUTE_RE = /^\/(ar|en|fr)(?:\/(cars|real-estate|grains|petroleum)(?:\/(\d+))?|\/(faq))?\/?$/;
 async function route() {
   const seq = ++navSeq; const m = location.pathname.match(ROUTE_RE);
-  const sec = m && m[2] ? SEC_BY_SLUG[m[2]] : 'home'; const id = m && m[3];
+  const isFaq = !!(m && m[4]); const sec = isFaq ? 'faq' : m && m[2] ? SEC_BY_SLUG[m[2]] : 'home'; const id = m && m[3];
   curSection = m ? sec : 'home';
   navEl.classList.remove('open');
   navEl.querySelectorAll('a').forEach(a => a.classList.toggle('on', sec !== 'home' && a.classList.contains('nav-' + sec)));
@@ -622,6 +635,7 @@ async function route() {
   let node;
   try {
     if (!m) node = page404();
+    else if (isFaq) node = await pageFaq();
     else if (sec === 'home') { node = await pageHome(); track('view', 'home'); }
     else if (id) node = await ({ cars: pageCar, realestate: pageProperty, grains: pageProduct, petroleum: pageService }[sec])(id);
     else { node = await ({ cars: pageCars, realestate: pageRealEstate, grains: pageGrains, petroleum: pagePetroleum }[sec])(); track('view', sec); }

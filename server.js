@@ -21,7 +21,7 @@ const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
 const LANGS = ['ar', 'en', 'fr'];
 const SECTIONS = ['home', 'cars', 'realestate', 'grains', 'petroleum'];
 const ITEM_TYPES = { car: 'cars', property: 'realestate', product: 'grains', petservice: 'petroleum' };
-const PUBLIC_TYPES = ['car', 'property', 'category', 'product', 'route', 'petservice'];
+const PUBLIC_TYPES = ['car', 'property', 'category', 'product', 'route', 'petservice', 'faq'];
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 // Read-only starter content shipped with the code (used on hosts with no persistent disk, e.g. Vercel):
@@ -182,7 +182,7 @@ const SEC_TITLES = {
   grains: { ar: 'الحبوب والبقوليات', en: 'Grains & Pulses', fr: 'Céréales et légumineuses' },
   petroleum: { ar: 'نقل البترول ومشتقاته', en: 'Petroleum Transportation', fr: 'Transport de pétrole' }
 };
-const ROUTE_RE = /^\/(ar|en|fr)(?:\/(cars|real-estate|grains|petroleum)(?:\/(\d+))?)?\/?$/;
+const ROUTE_RE = /^\/(ar|en|fr)(?:\/(cars|real-estate|grains|petroleum)(?:\/(\d+))?|\/(faq))?\/?$/;
 const SLUG = { cars: ['cars', 'car'], 'real-estate': ['realestate', 'property'], grains: ['grains', 'product'], petroleum: ['petroleum', 'petservice'] };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ml = (o, l) => (o && (o[l] || o.ar || o.en || o.fr)) || '';
@@ -195,12 +195,17 @@ function autoDesc(d, itype, lang, company) {
   return (nm + (bits.length ? ' — ' + bits.join(' · ') : '') + (lang === 'ar' ? tail : tail + company)).slice(0, 160);
 }
 function renderShell(req, m) {
-  const [, lang, slug, id] = m;
+  const [, lang, slug, id] = m; const isFaq = m[4] === 'faq';
   const s = getSettings(db);
   const company = ml(s.company_name, lang);
   let title = company, desc = ml(s.seo_description, lang), image = s.logo || s.hero_image || ''; // the logo is a light file, good for link previews
   if (slug && !id) image = s['img_' + SLUG[slug][0]] || image; // a section page previews with its own section picture
-  let itemLd = null;
+  let itemLd = null, faqItems = [];
+  if (isFaq) {
+    faqItems = listItems('faq', true).filter(q => ml(q.question, lang) && ml(q.answer, lang));
+    title = `${ml({ ar: 'الأسئلة الشائعة', en: 'Frequently asked questions', fr: 'Questions fréquentes' }, lang)} | ${company}`;
+    desc = faqItems.slice(0, 3).map(q => ml(q.question, lang)).join(' · ').slice(0, 160) || desc;
+  }
   if (slug) {
     const [sec, itype] = SLUG[slug];
     title = `${ml(SEC_TITLES[sec], lang)} | ${company}`;
@@ -210,7 +215,7 @@ function renderShell(req, m) {
     }
   }
   const base = SITE_URL || `http://${req.headers.host}`;
-  const tail = (slug ? '/' + slug : '') + (slug && id ? '/' + id : '');
+  const tail = isFaq ? '/faq' : (slug ? '/' + slug : '') + (slug && id ? '/' + id : '');
   const alts = LANGS.map(l => `<link rel="alternate" hreflang="${l}" href="${esc(base + '/' + l + tail)}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${esc(base + '/ar' + tail)}">`;
   const abs = u => (u && /^\//.test(u) ? base + u : u || undefined);
   const sameAs = Object.keys(s).filter(k => k.startsWith('social_') && s[k]).map(k => s[k]);
@@ -222,6 +227,10 @@ function renderShell(req, m) {
     if (itemLd) crumbs.push([itemLd.name, base + '/' + lang + tail]);
     graph.push({ '@type': 'BreadcrumbList', itemListElement: crumbs.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: url })) });
     if (itemLd) { const d = itemLd.d; graph.push({ '@type': 'Product', name: itemLd.name, description: desc || undefined, image: (d.images || []).slice(0, 6).map(abs), brand: d.brand ? { '@type': 'Brand', name: String(d.brand) } : undefined, url: base + '/' + lang + tail, offers: d.price ? { '@type': 'Offer', price: String(d.price), priceCurrency: d.currency || undefined, availability: d.status === 'available' ? 'https://schema.org/InStock' : undefined } : undefined }); }
+  }
+  if (isFaq) {
+    graph.push({ '@type': 'BreadcrumbList', itemListElement: [[ml({ ar: 'الرئيسية', en: 'Home', fr: 'Accueil' }, lang), base + '/' + lang], [title.split(' | ')[0], base + '/' + lang + '/faq']].map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: url })) });
+    if (faqItems.length) graph.push({ '@type': 'FAQPage', mainEntity: faqItems.map(q => ({ '@type': 'Question', name: ml(q.question, lang), acceptedAnswer: { '@type': 'Answer', text: ml(q.answer, lang) } })) });
   }
   const ld = `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>`;
   const head = `<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${esc(base + '/' + lang + tail)}">${alts}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website"><meta property="og:site_name" content="${esc(company)}"><meta property="og:locale" content="${lang === 'ar' ? 'ar_AR' : lang === 'fr' ? 'fr_FR' : 'en_US'}"><meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}"><meta name="twitter:title" content="${esc(title)}">${image ? `<meta property="og:image" content="${esc(base + image)}"><meta property="og:image:alt" content="${esc(company)}"><meta name="twitter:image" content="${esc(base + image)}">` : ''}${ld}`;
@@ -458,6 +467,7 @@ function sitemap(req) {
   const urls = [];
   const add = p => LANGS.forEach(l => urls.push(`${base}/${l}${p}`));
   add(''); ['cars', 'real-estate', 'grains', 'petroleum'].forEach(s => add('/' + s));
+  if (listItems('faq', true).length) add('/faq');
   const map = { car: 'cars', property: 'real-estate', product: 'grains', petservice: 'petroleum' };
   for (const [t, s] of Object.entries(map)) for (const i of listItems(t, true)) add(`/${s}/${i.id}`);
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
@@ -515,7 +525,7 @@ route('PUT', /^\/api\/admin\/leads\/(\d+)$/, async (req, res, { params }) => {
 route('DELETE', /^\/api\/admin\/leads\/(\d+)$/, (req, res, { params }) => { db.prepare('DELETE FROM leads WHERE id=?').run(Number(params[0])); json(req, res, 200, { ok: true }); }, { admin: true });
 
 /* ---------- audit log + health ---------- */
-const TYPE_AR = { car: 'سيارة', property: 'عقار', product: 'منتج', category: 'تصنيف', route: 'مسار', petservice: 'خدمة بترول', blocked: 'فترة حجز' };
+const TYPE_AR = { car: 'سيارة', property: 'عقار', product: 'منتج', category: 'تصنيف', route: 'مسار', petservice: 'خدمة بترول', faq: 'سؤال شائع', blocked: 'فترة حجز' };
 try { db.prepare("DELETE FROM audit WHERE ts < datetime('now','-180 day')").run(); } catch {}
 const insAudit = db.prepare('INSERT INTO audit(actor,ip,action,detail,ok) VALUES(?,?,?,?,?)');
 function auditLabel(method, pathname) {
