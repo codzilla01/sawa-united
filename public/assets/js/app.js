@@ -535,7 +535,7 @@ function socialIcon(k) { const s = h('span', { class: 'social-ic', 'aria-hidden'
 function buildFooter() {
   const faqLi = h('li', { hidden: true }, link(L('/faq'), '', t('faq.title')));
   items('faq').then(l => { if (l.some(q => ml(q.question) && ml(q.answer))) faqLi.hidden = false; }).catch(() => {});
-  const socials = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['x', 'X'], ['youtube', 'YouTube'], ['tiktok', 'TikTok']].filter(([k]) => S['social_' + k]);
+  const socials = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['youtube', 'YouTube'], ['tiktok', 'TikTok']].filter(([k]) => S['social_' + k]);
   footEl = h('footer', { class: 'ftr' }, h('div', { class: 'wrap' }, h('div', { class: 'cols' },
     h('div', null, h('img', { src: S.logo || '/assets/img/logo.png', onerror: logoFallback, alt: ml(S.company_name), height: 80, style: 'height:80px;width:auto;margin-bottom:12px' }), h('p', { style: 'color:var(--silver);margin:0 0 14px' }, ml(S.tagline)), waButton(t('msg.general', { company: ml(S.company_name) }))),
     h('div', null, h('h4', null, t('footer.sections')), h('ul', null, ['cars', 'realestate', 'grains', 'petroleum'].map(s => h('li', null, link(sectionPath(s), '', t('nav.' + s)))), faqLi)),
