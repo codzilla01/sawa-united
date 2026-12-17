@@ -224,11 +224,13 @@ async function pageHome() {
   // The DB can point at an upload file that no longer exists on disk (e.g. after a data restore with no binaries);
   // fall back to the plain gradient hero instead of a photo frame with nothing in it.
   const heroImg = S.hero_image ? h('img', { src: S.hero_image, alt: '', class: 'hero-bg', onerror: () => { heroImg.remove(); hero.classList.remove('img'); } }) : null;
-  const hero = h('section', { class: 'hero' + (S.hero_image ? ' img' : '') }, heroImg,
-    h('div', { class: 'wrap' }, h('div', { class: 'hero-panel' }, ml(S.tagline) ? h('div', { class: 'kicker' }, co) : null, h('h1', null, ml(S.tagline) || co),
+  const heroVid = S.hero_video ? h('div', { class: 'hero-video' }, h('video', { src: S.hero_video, controls: true, playsinline: true, preload: 'metadata', onerror: () => { heroVid.remove(); wrapEl.classList.remove('split'); } })) : null;
+  const wrapEl = h('div', { class: 'wrap' + (heroVid ? ' split' : '') });
+  const hero = h('section', { class: 'hero' + (S.hero_image ? ' img' : '') }, heroImg, wrapEl);
+  wrapEl.append(h('div', { class: 'hero-panel' }, ml(S.tagline) ? h('div', { class: 'kicker' }, co) : null, h('h1', null, ml(S.tagline) || co),
       h('div', { class: 'row' }, link(sectionPath('cars'), 'btn btn-gold', t('home.cta')), waButton(t('msg.general', { company: co }), { section: 'home' })),
       h('div', { class: 'herostat' }, h('div', { class: 'hs' }, h('b', null, num(order.length)), h('span', null, t('home.stat.sectors'))),
-        countries.length ? h('div', { class: 'hs' }, h('b', null, countries.join(' · ')), h('span', null, t('home.stat.countries'))) : null))));
+        countries.length ? h('div', { class: 'hs' }, h('b', null, countries.join(' · ')), h('span', null, t('home.stat.countries'))) : null)), heroVid);
   // "Our activities": products stay hidden until a section is tapped; they hide again after 10 s without interaction.
   const SECS = { cars: ['car', carCard], realestate: ['property', propCard], grains: ['product', prodCard], petroleum: ['petservice', svcCard] };
   const panel = h('div', { class: 'act-panel', hidden: true, 'aria-live': 'polite' });

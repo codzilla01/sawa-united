@@ -101,6 +101,12 @@ function editor(fd, value) {
       });
       draw(); return { el: wrap(box, file), get: () => multi ? list : (list[0] || '') };
     }
+    case 'video': {
+      let cur = value || ''; const box = h('div', { class: 'imgs' }), file = h('input', { type: 'file', accept: 'video/mp4,video/webm' });
+      const draw = () => box.replaceChildren(...(cur ? [h('div', { class: 'im vid' }, h('video', { src: cur, controls: true, preload: 'metadata' }), h('div', null, h('button', { type: 'button', class: 'btn sm del', title: 'حذف الفيديو', onclick: () => { cur = ''; draw(); } }, '✕')))] : []));
+      file.addEventListener('change', async () => { const f = file.files[0]; if (f) { try { toast('جاري رفع الفيديو…'); cur = await upload(f); draw(); } catch (e) { toast(e.message, true); } } file.value = ''; });
+      draw(); return { el: wrap(box, file), get: () => cur };
+    }
     case 'videos': {
       let list = [...(value || [])]; const box = h('div', { class: 'imgs' }), file = h('input', { type: 'file', accept: 'video/mp4,video/webm', multiple: true });
       const draw = () => box.replaceChildren(...list.map((u, i) => h('div', { class: 'im vid' }, h('video', { src: u, controls: true, preload: 'metadata' }), h('div', null, h('button', { type: 'button', class: 'btn sm del', onclick: () => { list.splice(i, 1); draw(); } }, '✕')))));
