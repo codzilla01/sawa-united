@@ -325,7 +325,7 @@ function rentalBox(c) {
   const msg = () => info && from.value && to.value ? t('msg.rent', { name: ml(c.name), from: fmtDt(from.value), to: fmtDt(to.value), days: num(info.days), price: info.price, notes: notes.value.trim() ? `\n*${t('rent.notes')}:* ${notes.value.trim()}\n` : '' }) : t('msg.car', { name: ml(c.name) });
   return h('div', { class: 'box' }, h('h3', null, t('rent.title')), h('div', { class: 'two' }, h('label', { class: 'f' }, t('rent.pickup'), from), h('label', { class: 'f' }, t('rent.return'), to)), calc,
     h('label', { class: 'f' }, t('rent.notes'), notes),
-    waButton(msg, { section: 'cars', itemType: 'car', itemId: c.id }), quoteButton('car', c.id, ml(c.name), () => ({ from: from.value || undefined, to: to.value || undefined })), shareButton(ml(c.name)), h('p', { class: 'note' }, t('rent.note')));
+    waButton(msg, { section: 'cars', itemType: 'car', itemId: c.id }), quoteButton('car', c.id, ml(c.name), () => ({ from: from.value || undefined, to: to.value || undefined })), shareButton(ml(c.name)), printButton(), h('p', { class: 'note' }, t('rent.note')));
 }
 
 async function pageCar(id) {
@@ -336,7 +336,7 @@ async function pageCar(id) {
   return h('div', null, crumbs('cars', ml(c.name)), h('div', { class: 'wrap detail' }, gallery(c.images, false, 'cars'),
     h('div', { class: 'info' }, h('h1', null, ml(c.name)), badge(c.status), h('div', { class: 'bigprice' }, prices.length ? prices.map(p => h('div', null, p)) : t('price.contact')),
       h('div', { class: 'specs' }, spec(t('f.brand'), c.brand), spec(t('f.model'), c.model), spec(t('f.year'), c.year), spec(t('f.seats'), c.seats), spec(t('f.transmission'), optLabel(c.transmission)), spec(t('f.fuel'), optLabel(c.fuel)), spec(t('f.country'), optLabel(c.country)), spec(t('f.city'), ml(c.city)), spec(t('f.pickup'), ml(c.pickup))),
-      rentalBox(c), listBlock(t('f.specs'), c.specs), textBlock(t('f.description'), c.description))));
+      rentalBox(c), availabilityCalendar(c.id), listBlock(t('f.specs'), c.specs), textBlock(t('f.description'), c.description))));
 }
 
 async function pageRealEstate() {
@@ -372,7 +372,7 @@ async function pageProperty(id) {
   return h('div', null, crumbs('realestate', ml(p.title)), h('div', { class: 'wrap detail' }, gallery(p.images, false, 'realestate'),
     h('div', { class: 'info' }, h('h1', null, ml(p.title)), badge(p.status), h('div', { class: 'bigprice' }, p.price != null ? money(p.price, p.currency) : t('price.contact')),
       h('div', { class: 'specs' }, spec(t('f.type'), optLabel(p.ptype)), spec(t('f.size'), p.size ? `${num(p.size)} ${t('f.sqm')}` : ''), spec(t('f.country'), optLabel(p.country)), spec(t('f.city'), ml(p.city)), spec(t('f.district'), ml(p.district)), spec(t('f.bedrooms'), p.bedrooms), spec(t('f.bathrooms'), p.bathrooms)),
-      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.property', { name: ml(p.title) }), { section: 'realestate', itemType: 'property', itemId: p.id }), quoteButton('property', p.id, ml(p.title)), shareButton(ml(p.title)), mapButton(p)),
+      h('div', { class: 'row', style: 'margin:16px 0' }, waButton(t('msg.property', { name: ml(p.title) }), { section: 'realestate', itemType: 'property', itemId: p.id }), quoteButton('property', p.id, ml(p.title)), shareButton(ml(p.title)), printButton(), mapButton(p)),
       textBlock(t('f.description'), p.description), listBlock(t('f.details'), p.details),
       p.videos && p.videos.length ? h('div', { class: 'vids' }, h('h3', null, t('common.videos')), p.videos.map(propVideo)) : null)));
 }
@@ -697,6 +697,35 @@ async function openSearch() {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { const a = box.querySelector('a'); if (a) a.click(); } });
 }
 // Share this page: the phone's share sheet when available, otherwise copy the link
+// Month calendar of a car: booked days are marked (dates only; nothing about who booked)
+function availabilityCalendar(carId) {
+  const box = h('div', { class: 'box cal' }, h('h3', null, t('cal.title')));
+  const loc = lang === 'ar' ? 'ar-EG' : lang === 'fr' ? 'fr-FR' : 'en-GB';
+  let ranges = [], status = 'available', month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
+  const startMonth = new Date(month);
+  const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const body = h('div');
+  const draw = () => {
+    const first = new Date(month), days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate(), lead = first.getDay(), today = iso(new Date());
+    const fmtW = new Intl.DateTimeFormat(loc, { weekday: 'short' });
+    const head = Array.from({ length: 7 }, (_, i) => h('span', { class: 'cal-w' }, fmtW.format(new Date(2023, 0, 1 + i))));
+    const cells = Array.from({ length: lead }, () => h('span', { class: 'cal-e' }));
+    for (let d = 1; d <= days; d++) {
+      const k = iso(new Date(first.getFullYear(), first.getMonth(), d)); const booked = status !== 'available' || ranges.some(([a, b]) => a <= k && b >= k);
+      const cls = 'cal-d' + (k < today ? ' past' : booked ? ' booked' : ' free');
+      cells.push(h('span', { class: cls, title: k < today ? t('cal.past') : booked ? t('cal.booked') : t('cal.free') }, new Intl.NumberFormat(loc).format(d)));
+    }
+    const prev = h('button', { type: 'button', class: 'btn btn-line sm', 'aria-label': t('cal.prev'), disabled: month <= startMonth, onclick: () => { month.setMonth(month.getMonth() - 1); draw(); } }, '‹');
+    const next = h('button', { type: 'button', class: 'btn btn-line sm', 'aria-label': t('cal.next'), onclick: () => { month.setMonth(month.getMonth() + 1); draw(); } }, '›');
+    body.replaceChildren(h('div', { class: 'cal-h' }, prev, h('b', null, new Intl.DateTimeFormat(loc, { month: 'long', year: 'numeric' }).format(first)), next), h('div', { class: 'cal-g' }, head, cells),
+      h('div', { class: 'cal-l' }, h('span', null, h('i', { class: 'dot free' }), t('cal.free')), h('span', null, h('i', { class: 'dot booked' }), t('cal.booked'))), status !== 'available' ? h('p', { class: 'note' }, t('cal.unavail')) : null);
+  };
+  box.append(body); draw();
+  api('/api/public/cars/' + carId + '/booked').then(r => { ranges = r.ranges || []; status = r.status || 'available'; draw(); }).catch(() => {});
+  return box;
+}
+// Print or save the page as a PDF (the page has a clean print layout)
+function printButton() { return h('button', { type: 'button', class: 'btn btn-line', onclick: () => window.print() }, '🖨 ' + t('print.btn')); }
 function shareButton(title) {
   const b = h('button', { type: 'button', class: 'btn btn-line' }, '↗ ' + t('share.btn'));
   b.addEventListener('click', async () => {

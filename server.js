@@ -256,6 +256,13 @@ route('GET', /^\/api\/public\/cars\/(\d+)\/availability$/, (req, res, { params, 
   const clash = listItems('blocked').some(b => b.car_id === car.id && b.start && b.end && b.start <= to && b.end >= from);
   json(req, res, 200, { available: !clash, reason: clash ? 'booked' : null });
 });
+// Booked periods of one car (dates only), for the availability calendar on its page
+route('GET', /^\/api\/public\/cars\/(\d+)\/booked$/, (req, res, { params }) => {
+  const r = qItem.get(Number(params[0]));
+  if (!r || r.type !== 'car') return fail(req, res, 404, 'not found');
+  const car = rowToItem(r);
+  json(req, res, 200, { status: car.published === false ? 'hidden' : car.status, ranges: listItems('blocked').filter(b => b.car_id === car.id && b.start && b.end).map(b => [String(b.start).slice(0, 10), String(b.end).slice(0, 10)]) });
+});
 route('POST', /^\/api\/track$/, async (req, res) => {
   if (!trackAllowed(clientIp(req))) return fail(req, res, 429, 'rate');
   const b = await readJson(req, 4096);
@@ -305,6 +312,17 @@ route('PUT', /^\/api\/admin\/items\/(\d+)$/, async (req, res, { params }) => {
   const { data, errors } = clean(e.fields, b.data); if (errors.length) return fail(req, res, 422, 'validation', { details: errors });
   db.prepare("UPDATE items SET data=?,sort=?,updated_at=datetime('now') WHERE id=?").run(JSON.stringify(data), Number.isInteger(data.sort) ? data.sort : 0, row.id);
   json(req, res, 200, { ok: true });
+}, { admin: true });
+// Move an item one place up or down in its list (the list order is the order visitors see)
+route('POST', /^\/api\/admin\/items\/(\d+)\/move$/, async (req, res, { params }) => {
+  const row = qItem.get(Number(params[0])); if (!row) return fail(req, res, 404, 'not found');
+  const b = await readJson(req, 256); const dir = b.dir === 'up' ? -1 : b.dir === 'down' ? 1 : 0; if (!dir) return fail(req, res, 400, 'bad dir');
+  const list = qItems.all(row.type).map(r => r.id); const i = list.indexOf(row.id), j = i + dir;
+  if (j < 0 || j >= list.length) return json(req, res, 200, { ok: true, moved: false });
+  [list[i], list[j]] = [list[j], list[i]];
+  const up = db.prepare("UPDATE items SET sort=?, data=json_set(data,'$.sort',?) WHERE id=?");
+  db.exec('BEGIN'); try { list.forEach((id, n) => up.run(n * 10, n * 10, id)); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+  json(req, res, 200, { ok: true, moved: true });
 }, { admin: true });
 route('DELETE', /^\/api\/admin\/items\/(\d+)$/, (req, res, { params }) => {
   const id = Number(params[0]); const row = qItem.get(id); if (!row) return fail(req, res, 404, 'not found');
@@ -510,6 +528,7 @@ function auditLabel(method, pathname) {
   if ((m = pathname.match(/^\/api\/admin\/backups\/([\w-]+)$/))) return [method === 'DELETE' ? 'حذف نسخة احتياطية' : 'نسخة احتياطية', m[1]];
   if (pathname === '/api/admin/backups') return ['إنشاء نسخة احتياطية يدوية', ''];
   if (pathname === '/api/admin/backups/upload') return ['رفع نسخة احتياطية', ''];
+  if ((m = pathname.match(/^\/api\/admin\/items\/(\d+)\/move$/))) { const r = db.prepare('SELECT type,data FROM items WHERE id=?').get(Number(m[1])); let t = ''; try { const d = JSON.parse(r.data); t = ml(d.name || d.title, 'ar'); } catch {} return ['تغيير ترتيب عنصر', (r ? (TYPE_AR[r.type] || r.type) + (t ? ': ' + t : '') : '') + ' (#' + m[1] + ')']; }
   if ((m = pathname.match(/^\/api\/admin\/leads\/(\d+)$/))) return [method === 'DELETE' ? 'حذف طلب عميل' : 'تحديث حالة طلب عميل', '#' + m[1]];
   if (pathname === '/api/admin/settings') return ['تعديل إعدادات الموقع', ''];
   if (pathname === '/api/admin/translations') return ['تعديل الترجمات', ''];

@@ -232,3 +232,16 @@ html,body{top:0!important}.goog-text-highlight{background:none!important;box-sha
 .cmpwrap{overflow-x:auto}.cmptbl{width:100%;border-collapse:collapse;min-width:420px}.cmptbl th,.cmptbl td{padding:10px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}.cmptbl thead th{text-align:center}.cmptbl thead img{display:block;margin:0 auto 6px;border-radius:8px;object-fit:cover;max-width:100%;height:auto}.cmptbl tbody th{color:var(--silver);font-weight:600;white-space:nowrap}
 @media(min-width:700px){.sheet{align-items:center}.sheet-box{border-radius:18px}}
 .searchin{width:100%;font-size:1.05rem;padding:12px 14px;margin-bottom:10px}.searchrow{text-decoration:none;color:inherit}.searchrow:hover{background:rgba(212,175,90,.07)}
+/* availability calendar */
+.cal-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.cal-h b{text-transform:capitalize}
+.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal-w{font-size:.75rem;color:var(--mute);padding:2px 0}
+.cal-d{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:8px;font-size:.88rem;border:1px solid var(--line)}
+.cal-d.free{background:rgba(111,233,160,.10);border-color:rgba(111,233,160,.35)}.cal-d.booked{background:rgba(255,123,123,.16);border-color:rgba(255,123,123,.5);color:var(--badt,#ff9b9b);text-decoration:line-through}.cal-d.past{opacity:.35}
+.cal-l{display:flex;gap:16px;margin-top:10px;font-size:.82rem;color:var(--silver)}.cal-l .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px;vertical-align:middle}.dot.free{background:rgba(111,233,160,.6)}.dot.booked{background:rgba(255,123,123,.8)}
+/* print: a clean one-page sheet for a car or a property */
+@media print{
+  .hdr,.ftr,.wa-float,.waf,.skip,.cmpbar,.ctools,.row,.quote-btn,.cal,.sheet,.modal,.crumb,.rentbox,.box,video,.vids,.thumbs,.note,button{display:none!important}
+  body,html{background:#fff!important;color:#000!important}*{box-shadow:none!important;text-shadow:none!important}
+  .detail{display:block!important;padding:0!important}.info h1{color:#000!important;font-size:1.6rem}.bigprice,.specs span,.specs b,.info *{color:#000!important}
+  .gallery img,.detail img{max-width:100%!important;max-height:320px;object-fit:contain;break-inside:avoid}a{color:#000!important;text-decoration:none!important}
+}

@@ -256,6 +256,21 @@ server.listen(0, async () => {
     ok((await upl(Buffer.from('{"format":"other"}'))).r.status === 422, 'foreign JSON rejected cleanly');
     ok((await upl(Buffer.from('hello world, not a backup'))).r.status === 422, 'garbage upload rejected cleanly');
     ok((await upl(require('zlib').gzipSync(Buffer.alloc(1024)))).r.status === 422, 'archive without database rejected cleanly');
+    // item order and car calendar
+    const mk = async n => (await adm('/api/admin/items', 'POST', { type: 'car', data: { name: { ar: n, en: n, fr: '' }, status: 'available', currency: 'USD', country: 'egypt' } })).j.id;
+    const oa = await mk('Order A'), ob = await mk('Order B'), oc = await mk('Order C');
+    const order = async () => (await adm('/api/admin/items?type=car')).j.map(x => x.id).filter(id => [oa, ob, oc].includes(id));
+    const o0 = await order();
+    const mover = o0[0]; ok((await adm('/api/admin/items/' + mover + '/move', 'POST', { dir: 'down' })).j.moved === true, 'an item can be moved down');
+    const o1 = await order(); ok(o1[1] === mover && o1[0] === o0[1], 'the list order changes accordingly');
+    ok(JSON.stringify((await call('/api/public/items?type=car')).j.map(x => x.id).filter(id => [oa, ob, oc].includes(id))) === JSON.stringify(o1), 'visitors see the same order');
+    ok((await adm('/api/admin/items/' + o1[0] + '/move', 'POST', { dir: 'up' })).j.moved === false, 'the first item cannot move up');
+    ok((await adm('/api/admin/items/' + o1[0] + '/move', 'POST', { dir: 'sideways' })).r.status === 400, 'a bad direction is rejected');
+    await adm('/api/admin/items', 'POST', { type: 'blocked', data: { car_id: oa, start: '2031-03-10', end: '2031-03-12' } });
+    const bkd = await call('/api/public/cars/' + oa + '/booked');
+    ok(bkd.r.status === 200 && JSON.stringify(bkd.j.ranges) === '[["2031-03-10","2031-03-12"]]' && bkd.j.status === 'available', 'booked dates of a car are public (dates only)');
+    ok(!JSON.stringify(bkd.j).includes('car_id'), 'the booked list carries no internal fields');
+    ok((await call('/api/public/cars/999999/booked')).r.status === 404, 'booked dates of an unknown car: 404');
     // PWA, uptime check, SEO
     ok((await call('/healthz')).r.status === 200, 'uptime check endpoint answers');
     const mf = await call('/manifest.json'); ok(mf.r.status === 200 && mf.j.icons.length >= 2, 'web app manifest is served');
