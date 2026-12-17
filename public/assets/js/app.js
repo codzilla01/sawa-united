@@ -216,6 +216,11 @@ function routeCard(r, sec) {
 const grid = (nodes) => h('div', { class: 'grid reveal' }, nodes);
 
 /* ---------- pages ---------- */
+function soundBtn(v) {
+  const b = h('button', { type: 'button', class: 'vid-sound' }, t('vid.on'));
+  b.addEventListener('click', () => { v.muted = !v.muted; if (!v.muted) { v.volume = 1; v.play && v.play().catch(() => {}); } b.textContent = t(v.muted ? 'vid.on' : 'vid.off'); });
+  return b;
+}
 async function pageHome() {
   const order = (S.home_order && S.home_order.length ? S.home_order : ['cars', 'realestate', 'grains', 'petroleum']);
   const co = ml(S.company_name);
@@ -224,8 +229,8 @@ async function pageHome() {
   // The DB can point at an upload file that no longer exists on disk (e.g. after a data restore with no binaries);
   // fall back to the plain gradient hero instead of a photo frame with nothing in it.
   const heroImg = S.hero_image ? h('img', { src: S.hero_image, alt: '', class: 'hero-bg', onerror: () => { heroImg.remove(); hero.classList.remove('img'); } }) : null;
-  const heroVid = S.hero_video ? h('div', { class: 'hero-video' }, h('video', { src: S.hero_video, controls: true, playsinline: true, muted: true, autoplay: true, loop: true, preload: 'auto', onerror: () => { heroVid.remove(); hero.classList.remove('hv'); } })) : null;
-  if (heroVid) { const hv = heroVid.firstChild; hv.muted = true; hv.defaultMuted = true; hv.play && hv.play().catch(() => {}); }
+    const heroVid = S.hero_video ? h('div', { class: 'hero-video' }, h('video', { src: S.hero_video, controls: true, playsinline: true, muted: true, autoplay: true, loop: true, preload: 'auto', onerror: () => { heroVid.remove(); hero.classList.remove('hv'); } })) : null;
+  if (heroVid) { const hv = heroVid.firstChild; hv.muted = true; hv.defaultMuted = true; hv.play && hv.play().catch(() => {}); heroVid.append(soundBtn(hv)); }
   const wrapEl = h('div', { class: 'wrap' });
   const hero = h('section', { class: 'hero' + (S.hero_image ? ' img' : '') + (heroVid ? ' hv' : '') }, heroImg, wrapEl);
   wrapEl.append(h('div', { class: 'hero-panel' }, ml(S.tagline) ? h('div', { class: 'kicker' }, co) : null, h('h1', null, ml(S.tagline) || co), heroVid,
@@ -347,6 +352,7 @@ function flagshipVideo(src) {
   v.muted = true; v.defaultMuted = true;
   const box = h('div', { class: 'flagship' }, h('div', { class: 'flag-badge' }, t('re.flagship')), h('div', { class: 'hero-video' }, v));
   v.play && v.play().catch(() => {});
+  box.lastChild.append(soundBtn(v));
   return box;
 }
 async function pageRealEstate() {
