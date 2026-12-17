@@ -302,9 +302,19 @@ async function dashboardView(main) {
   const from = h('input', { type: 'date', value: st.from }), to = h('input', { type: 'date', value: st.to });
   const grp = h('select', null, [['day', 'يومي'], ['week', 'أسبوعي'], ['month', 'شهري'], ['year', 'سنوي']].map(([v, l]) => h('option', { value: v }, l)));
   const preset = (days, g) => () => { from.value = iso(new Date(Date.now() - (days - 1) * 864e5)); to.value = iso(new Date()); grp.value = g; load(); };
+  const wk = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'جارٍ حساب مقارنة الأسبوع…'));
+  (async () => {
+    const day = n => iso(new Date(Date.now() - n * 864e5));
+    try {
+      const [cur, prev] = await Promise.all([api('/api/admin/stats?from=' + day(6) + '&to=' + day(0) + '&group=week'), api('/api/admin/stats?from=' + day(13) + '&to=' + day(7) + '&group=week')]);
+      const row = (l, c, p) => { const ch = p ? Math.round((c - p) / p * 100) : null; return h('tr', null, h('td', null, l), h('td', null, c), h('td', null, p), h('td', { style: ch == null ? '' : 'color:' + (ch >= 0 ? '#2e9d5b' : '#d64545') }, ch == null ? '—' : (ch > 0 ? '+' : '') + ch + '%')); };
+      const C = cur.totals, P = prev.totals;
+      wk.replaceChildren(h('h3', { style: 'margin-top:0' }, 'آخر 7 أيام مقابل الأسبوع السابق'), h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'المؤشر'), h('th', null, 'هذا الأسبوع'), h('th', null, 'الأسبوع السابق'), h('th', null, 'التغيّر'))), h('tbody', null, row('الزيارات', C.views, P.views), row('نقرات واتساب', C.wa, P.wa), row('طلبات العملاء', C.leads || 0, P.leads || 0))));
+    } catch { wk.remove(); }
+  })();
   main.replaceChildren(h('h1', null, 'الإحصائيات والتحليلات'), h('div', { class: 'bar' },
     h('button', { class: 'btn', onclick: preset(1, 'day') }, 'اليوم'), h('button', { class: 'btn', onclick: preset(7, 'day') }, '7 أيام'), h('button', { class: 'btn', onclick: preset(30, 'day') }, '30 يوماً'), h('button', { class: 'btn', onclick: preset(90, 'week') }, '90 يوماً'), h('button', { class: 'btn', onclick: preset(365, 'month') }, 'سنة'), h('button', { class: 'btn', onclick: preset(1825, 'year') }, '5 سنوات'),
-    h('label', { class: 'f' }, 'من', from), h('label', { class: 'f' }, 'إلى', to), h('label', { class: 'f' }, 'التجميع', grp), h('button', { class: 'btn gold', onclick: () => load() }, 'تطبيق')), out);
+    h('label', { class: 'f' }, 'من', from), h('label', { class: 'f' }, 'إلى', to), h('label', { class: 'f' }, 'التجميع', grp), h('button', { class: 'btn gold', onclick: () => load() }, 'تطبيق')), wk, out);
   async function load() {
     out.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…'));
     let d; try { d = await api(`/api/admin/stats?from=${from.value}&to=${to.value}&group=${grp.value}`); } catch { out.replaceChildren(h('p', { class: 'errs' }, 'تعذر تحميل الإحصائيات')); return; }
