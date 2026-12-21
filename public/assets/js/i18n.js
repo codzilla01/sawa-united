@@ -12,7 +12,7 @@ window.I18N = {
     'opt.automatic': 'أوتوماتيك', 'opt.manual': 'يدوي', 'opt.petrol': 'بنزين', 'opt.diesel': 'ديزل', 'opt.hybrid': 'هجين', 'opt.electric': 'كهرباء',
     'opt.land_sale': 'أرض للبيع', 'opt.apartment_sale': 'شقة تمليك', 'opt.apartment_rent': 'شقة للإيجار', 'opt.under_construction': 'تحت الإنشاء للبيع',
     'opt.egypt': 'مصر', 'opt.morocco': 'المغرب', 'opt.saudi': 'السعودية', 'opt.uae': 'الإمارات', 'opt.kuwait': 'الكويت', 'opt.turkey': 'تركيا', 'opt.hungary': 'المجر',
-    'home.cta': 'استعرض السيارات', 'home.sections': 'أنشطتنا', 'home.stat.sectors': 'قطاعات استثمارية', 'home.stat.countries': 'نعمل في', 'home.explore': 'استكشف القسم', 'home.cars.kicker': 'النشاط الأول', 'home.cars.title': 'تأجير السيارات', 'home.cars.sub': 'اختر سيارتك، حدّد موعد الاستلام والإرجاع، واحصل على سعر تقديري فوراً.', 'home.cars.all': 'عرض جميع السيارات',
+    'home.cta': 'استعرض السيارات', 'home.sections': 'مشاريع الشركة', 'home.stat.sectors': 'قطاعات استثمارية', 'home.stat.countries': 'نعمل في', 'home.explore': 'استكشف القسم', 'home.cars.kicker': 'النشاط الأول', 'home.cars.title': 'تأجير السيارات', 'home.cars.sub': 'اختر سيارتك، حدّد موعد الاستلام والإرجاع، واحصل على سعر تقديري فوراً.', 'home.cars.all': 'عرض جميع السيارات',
     'card.cars': 'سيارات متنوعة للإيجار في عدة دول.', 'card.realestate': 'أراضٍ وشقق للبيع والإيجار في مصر والمغرب.', 'card.grains': 'استيراد وتصدير الحبوب والبقوليات.', 'card.petroleum': 'نقل البترول ومشتقاته بين الدول.',
     'presence.title': 'حضور دولي', 'presence.sub': 'المقر الرئيسي في', 'presence.default': 'نعمل في عدة دول ونخدم أسواقاً متعددة.',
     'cars.title': 'تأجير السيارات', 'cars.sub': 'معرض السيارات المتاحة للإيجار.', 'cars.brand': 'كل الماركات',
