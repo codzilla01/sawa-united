@@ -257,21 +257,35 @@ async function importView(main) {
 }
 
 /* ---------- translations ---------- */
+const TX_GROUPS = [
+  ['الصفحة الرئيسية', ['home', 'card', 'presence']], ['القائمة والتذييل', ['nav', 'footer', 'theme']], ['السيارات والحجز', ['cars', 'rent', 'quote', 'cal']],
+  ['العقارات', ['re', 'price', 'per', 'map', 'similar']], ['الحبوب والبقوليات', ['gr']], ['نقل البترول', ['pe']], ['الأسئلة الشائعة', ['faq']],
+  ['الفلاتر والبحث والخيارات', ['f', 'opt', 'search', 'common']], ['المفضلة والمقارنة والمشاركة', ['fav', 'cmp', 'recent', 'share', 'print', 'vid']], ['رسائل واتساب', ['wa', 'msg']]
+];
 async function translationsView(main) {
   const ov = await api('/api/admin/translations'); const inputs = {};
-  const keys = Object.keys(I18N.en); const tbody = h('tbody');
-  const q = h('input', { placeholder: 'بحث عن مفتاح أو نص…', oninput: () => { const s = q.value.toLowerCase(); [...tbody.children].forEach(tr => { tr.hidden = !!s && !tr.dataset.s.includes(s); }); } });
-  for (const k of keys) {
-    const tr = h('tr', { 'data-s': (k + ' ' + LANGS.map(([l]) => I18N[l][k]).join(' ')).toLowerCase() }, h('td', { dir: 'ltr', style: 'font-size:.78rem;color:var(--mute)' }, k));
-    for (const [l] of LANGS) { const i = h('input', { value: (ov[l] && ov[l][k]) || I18N[l][k] || '', dir: l === 'ar' ? 'rtl' : 'ltr' }); inputs[l + '|' + k] = i; tr.append(h('td', null, i)); }
-    tbody.append(tr);
+  const keys = Object.keys(I18N.en); const tbody = h('tbody'); const sections = [];
+  const groupOf = k => { const p = k.split('.')[0]; const g = TX_GROUPS.find(x => x[1].includes(p)); return g ? g[0] : 'أخرى'; };
+  const names = [...TX_GROUPS.map(g => g[0]), 'أخرى'];
+  const q = h('input', { placeholder: 'بحث عن مفتاح أو نص…' }), sel = h('select', null, h('option', { value: '' }, 'كل الأقسام'), names.map(n => h('option', { value: n }, n)));
+  const filter = () => { const s = q.value.toLowerCase(); for (const sec of sections) { let any = false; for (const tr of sec.rows) { const show = (!s || tr.dataset.s.includes(s)) && (!sel.value || sel.value === sec.name); tr.hidden = !show; if (show) any = true; } sec.head.hidden = !any; } };
+  q.addEventListener('input', filter); sel.addEventListener('change', filter);
+  for (const name of names) {
+    const ks = keys.filter(k => groupOf(k) === name); if (!ks.length) continue;
+    const head = h('tr', { class: 'txg' }, h('th', { colspan: 4, style: 'background:var(--card2,#1c1c20);text-align:start;padding:10px 12px' }, name + ' (' + ks.length + ')')); tbody.append(head);
+    const sec = { name, head, rows: [] }; sections.push(sec);
+    for (const k of ks) {
+      const tr = h('tr', { 'data-s': (k + ' ' + LANGS.map(([l]) => I18N[l][k]).join(' ')).toLowerCase() }, h('td', { dir: 'ltr', style: 'font-size:.78rem;color:var(--mute)' }, k));
+      for (const [l] of LANGS) { const i = h('input', { value: (ov[l] && ov[l][k]) || I18N[l][k] || '', dir: l === 'ar' ? 'rtl' : 'ltr' }); inputs[l + '|' + k] = i; tr.append(h('td', null, i)); }
+      tbody.append(tr); sec.rows.push(tr);
+    }
   }
-  main.replaceChildren(h('h1', null, 'الترجمات'), h('p', { class: 'muted' }, 'عدّل نصوص الواجهة بالعربية والإنجليزية والفرنسية. محتوى السيارات والعقارات والمنتجات والخدمات تُترجم من نماذجها مباشرة. استخدم {name} وأمثالها كما هي داخل رسائل واتساب.'),
-    h('div', { class: 'bar' }, q, h('button', { class: 'btn gold', onclick: async e => {
+  main.replaceChildren(h('h1', null, 'نصوص الموقع'), h('p', { class: 'muted' }, 'عدّل نصوص الموقع بالعربية والإنجليزية والفرنسية، مقسّمة بحسب الصفحة. محتوى السيارات والعقارات والمنتجات والخدمات والعبارة التعريفية يُعدَّل من صفحاتها. استخدم {name} وأمثالها كما هي داخل رسائل واتساب.'),
+    h('div', { class: 'bar' }, sel, q, h('button', { class: 'btn gold', onclick: async e => {
       const out = { ar: {}, en: {}, fr: {} };
       for (const [l] of LANGS) for (const k of keys) { const v = inputs[l + '|' + k].value.trim(); out[l][k] = v === (I18N[l][k] || '') ? '' : v; }
-      e.target.disabled = true; try { await api('/api/admin/translations', 'PUT', out); toast('تم حفظ الترجمات'); } catch { toast('تعذر الحفظ', true); } e.target.disabled = false;
-    } }, 'حفظ الترجمات')),
+      e.target.disabled = true; try { await api('/api/admin/translations', 'PUT', out); toast('تم حفظ نصوص الموقع'); } catch { toast('تعذر الحفظ', true); } e.target.disabled = false;
+    } }, 'حفظ النصوص')),
     h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'المفتاح'), LANGS.map(([, n]) => h('th', null, n)))), tbody)));
 }
 
@@ -550,7 +564,7 @@ async function auditView(main) {
     rows.length ? h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'الوقت'), h('th', null, 'العملية'), h('th', null, 'التفاصيل'), h('th', null, 'العنوان'), h('th', null, 'النتيجة'))),
       h('tbody', null, rows.map(r => h('tr', null, h('td', { dir: 'ltr' }, new Date(r.ts.replace(' ', 'T') + 'Z').toLocaleString('ar-EG')), h('td', null, r.action), h('td', null, r.detail || ''), h('td', { dir: 'ltr' }, r.ip || ''), h('td', { style: 'color:var(--' + (r.ok ? 'ok' : 'bad') + ')' }, r.ok ? 'تم' : 'فشل')))))) : h('p', { class: 'muted' }, 'لا توجد عمليات مسجلة بعد.'));
 }
-const NAV = [['dashboard', 'الإحصائيات'], ['car', null], ['blocked', null], ['|'], ['property', null], ['|'], ['category', null], ['product', null], ['route', null], ['|'], ['petservice', null], ['|'], ['faq', null], ['|'], ['import', 'استيراد من Excel'], ['settings', 'المحتوى والإعدادات'], ['translations', 'الترجمات'], ['leads', 'طلبات العملاء'], ['health', 'صحة المحتوى'], ['audit', 'سجل التعديلات'], ['backup', 'النسخ الاحتياطي'], ['account', 'الحساب']];
+const NAV = [['dashboard', 'الإحصائيات'], ['car', null], ['blocked', null], ['|'], ['property', null], ['|'], ['category', null], ['product', null], ['route', null], ['|'], ['petservice', null], ['|'], ['faq', null], ['|'], ['import', 'استيراد من Excel'], ['settings', 'المحتوى والإعدادات'], ['translations', 'نصوص الموقع'], ['leads', 'طلبات العملاء'], ['health', 'صحة المحتوى'], ['audit', 'سجل التعديلات'], ['backup', 'النسخ الاحتياطي'], ['account', 'الحساب']];
 function go(v) { view = v; render(); }
 function render() {
   if (me.mustSetPassword) return forceSetPasswordView();
