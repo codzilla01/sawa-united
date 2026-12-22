@@ -635,6 +635,8 @@ const server = http.createServer(async (req, res) => {
     // one address for the site: www.* permanently redirects to the main domain
     const host = String(req.headers.host || '').toLowerCase();
     if (SITE_URL && host.startsWith('www.') && new URL(SITE_URL).host === host.slice(4) && (req.method === 'GET' || req.method === 'HEAD')) return send(req, res, 301, '', { Location: SITE_URL.replace(/\/$/, '') + req.url });
+    // Google Search Console ownership file (must stay, or ownership is lost)
+    if (pathname === '/google763d6825c9bd1831.html') return send(req, res, 200, 'google-site-verification: google763d6825c9bd1831.html', { 'Content-Type': MIME['.html'] });
     if (pathname === '/robots.txt') return send(req, res, 200, `User-agent: *\nAllow: /api/public/\nDisallow: /admin\nDisallow: /api/\nSitemap: ${SITE_URL || 'http://' + req.headers.host}/sitemap.xml\n`, { 'Content-Type': MIME['.txt'] });
     if (pathname === '/sitemap.xml') return send(req, res, 200, sitemap(req), { 'Content-Type': MIME['.xml'] });
     if (pathname === '/favicon.ico') return serveFile(req, res, path.join(ROOT, 'public', 'assets', 'img', 'favicon.svg'), 'public, max-age=3600');
