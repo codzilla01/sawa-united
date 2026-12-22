@@ -235,7 +235,7 @@ async function pageHome() {
   const wrapEl = h('div', { class: 'wrap' });
   const hero = h('section', { class: 'hero' + (S.hero_image ? ' img' : '') + (heroVid ? ' hv' : '') }, heroImg, wrapEl);
   wrapEl.append(h('div', { class: 'hero-panel' }, ml(S.tagline) ? h('div', { class: 'kicker' }, co) : null, h('h1', null, ml(S.tagline) || co), heroVid,
-      h('div', { class: 'row' }, link(sectionPath('cars'), 'btn btn-gold', t('home.cta')), waButton(t('msg.general', { company: co }), { section: 'home' }))));
+      h('div', { class: 'row' }, waButton(t('msg.general', { company: co }), { section: 'home' }))));
   // "Our activities": products stay hidden until a section is tapped; they hide again after 10 s without interaction.
   const SECS = { cars: ['car', carCard], realestate: ['property', propCard], grains: ['product', prodCard], petroleum: ['petservice', svcCard] };
   const panel = h('div', { class: 'act-panel', hidden: true, 'aria-live': 'polite' });
