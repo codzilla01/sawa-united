@@ -194,6 +194,30 @@ function autoDesc(d, itype, lang, company) {
   const tail = { ar: ' على سوا يونايتد', en: ' at ', fr: ' chez ' }[lang];
   return (nm + (bits.length ? ' — ' + bits.join(' · ') : '') + (lang === 'ar' ? tail : tail + company)).slice(0, 160);
 }
+// Readable page content inside #root for crawlers and slow connections; app.js replaces it once it loads.
+function seoBody(lang, slug, id, isFaq, company, s, desc) {
+  const a = (href, text) => `<a href="${esc(href)}">${esc(text)}</a>`;
+  const list = rows => rows.length ? `<ul>${rows.map(r => `<li>${r}</li>`).join('')}</ul>` : '';
+  const items = (itype, sl) => list(listItems(itype, true).map(i => { const n = ml(i.name || i.title, lang); if (!n) return ''; const d = ml(i.description, lang).replace(/\s+/g, ' ').slice(0, 160); return a(`/${lang}/${sl}/${i.id}`, n) + (d ? ` — ${esc(d)}` : ''); }).filter(Boolean));
+  const nav = `<nav>${list([a('/' + lang, company), ...Object.entries(SLUG).map(([sl, [sec]]) => a(`/${lang}/${sl}`, ml(SEC_TITLES[sec], lang)))])}</nav>`;
+  let h1 = ml(s.tagline, lang) || company, body = `<p>${esc(desc)}</p>`;
+  if (isFaq) {
+    h1 = ml({ ar: 'الأسئلة الشائعة', en: 'Frequently asked questions', fr: 'Questions fréquentes' }, lang);
+    body = listItems('faq', true).map(q => ml(q.question, lang) && ml(q.answer, lang) ? `<h2>${esc(ml(q.question, lang))}</h2><p>${esc(ml(q.answer, lang))}</p>` : '').join('');
+  } else if (slug) {
+    const [sec, itype] = SLUG[slug];
+    h1 = ml(SEC_TITLES[sec], lang);
+    if (id) {
+      const r = qItem.get(Number(id)); const d = r && r.type === itype ? rowToItem(r) : null;
+      if (d && d.published !== false) {
+        h1 = ml(d.name || d.title, lang) || h1;
+        const img = d.images && d.images[0];
+        body = (img ? `<img src="${esc(img)}" alt="${esc(h1)}" width="640">` : '') + `<p>${esc(ml(d.description, lang) || desc)}</p>`;
+      } else body = '';
+    } else body += items(itype, slug);
+  }
+  return `<div class="wrap seo"><h1>${esc(h1)}</h1>${body}${nav}</div>`;
+}
 function renderShell(req, m) {
   const [, lang, slug, id] = m; const isFaq = m[4] === 'faq';
   const s = getSettings(db);
@@ -206,6 +230,7 @@ function renderShell(req, m) {
     title = `${ml({ ar: 'الأسئلة الشائعة', en: 'Frequently asked questions', fr: 'Questions fréquentes' }, lang)} | ${company}`;
     desc = faqItems.slice(0, 3).map(q => ml(q.question, lang)).join(' · ').slice(0, 160) || desc;
   }
+  if (!slug && !isFaq) title = `${company} | ${Object.keys(SEC_TITLES).map(k => ml(SEC_TITLES[k], lang)).join(lang === 'ar' ? '، ' : ', ')}`;
   if (slug) {
     const [sec, itype] = SLUG[slug];
     title = `${ml(SEC_TITLES[sec], lang)} | ${company}`;
@@ -234,7 +259,7 @@ function renderShell(req, m) {
   }
   const ld = `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c')}</script>`;
   const head = `<title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${esc(base + '/' + lang + tail)}">${alts}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="website"><meta property="og:site_name" content="${esc(company)}"><meta property="og:locale" content="${lang === 'ar' ? 'ar_AR' : lang === 'fr' ? 'fr_FR' : 'en_US'}"><meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}"><meta name="twitter:title" content="${esc(title)}">${image ? `<meta property="og:image" content="${esc(base + image)}"><meta property="og:image:alt" content="${esc(company)}"><meta name="twitter:image" content="${esc(base + image)}">` : ''}${ld}`;
-  return SHELL.replace('<!--HEAD-->', head).replace('<html lang="ar" dir="rtl">', `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`);
+  return SHELL.replace('<noscript>Please enable JavaScript.</noscript>', () => seoBody(lang, slug, id, isFaq, company, s, desc)).replace('<!--HEAD-->', () => head).replace('<html lang="ar" dir="rtl">', `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`);
 }
 
 /* ---------- routing ---------- */
@@ -465,12 +490,13 @@ route('POST', /^\/api\/admin\/2fa\/disable$/, async (req, res, ctx) => {
 function sitemap(req) {
   const base = SITE_URL || `http://${req.headers.host}`;
   const urls = [];
-  const add = p => LANGS.forEach(l => urls.push(`${base}/${l}${p}`));
+  const add = (p, mod) => LANGS.forEach(l => urls.push(`<url><loc>${esc(`${base}/${l}${p}`)}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}</url>`));
+  const changed = new Map(db.prepare('SELECT id, substr(updated_at,1,10) AS d FROM items').all().map(r => [r.id, r.d]));
   add(''); ['cars', 'real-estate', 'grains', 'petroleum'].forEach(s => add('/' + s));
   if (listItems('faq', true).length) add('/faq');
   const map = { car: 'cars', property: 'real-estate', product: 'grains', petservice: 'petroleum' };
-  for (const [t, s] of Object.entries(map)) for (const i of listItems(t, true)) add(`/${s}/${i.id}`);
-  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u => `<url><loc>${esc(u)}</loc></url>`).join('')}</urlset>`;
+  for (const [t, s] of Object.entries(map)) for (const i of listItems(t, true)) add(`/${s}/${i.id}`, changed.get(i.id));
+  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
 }
 
 /* ---------- quote / booking requests ---------- */
@@ -606,13 +632,16 @@ const server = http.createServer(async (req, res) => {
       if (f && !fs.existsSync(f) && fs.existsSync(SEED_UPLOADS)) { const g = safeJoin(SEED_UPLOADS, rel); if (g) f = lighterImage(g, card ? '640' : ''); } // photos shipped with the code
       return f ? serveFile(req, res, f, 'public, max-age=2592000, immutable') : send(req, res, 404, 'Not found');
     }
-    if (pathname === '/robots.txt') return send(req, res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${SITE_URL || 'http://' + req.headers.host}/sitemap.xml\n`, { 'Content-Type': MIME['.txt'] });
+    // one address for the site: www.* permanently redirects to the main domain
+    const host = String(req.headers.host || '').toLowerCase();
+    if (SITE_URL && host.startsWith('www.') && new URL(SITE_URL).host === host.slice(4) && (req.method === 'GET' || req.method === 'HEAD')) return send(req, res, 301, '', { Location: SITE_URL.replace(/\/$/, '') + req.url });
+    if (pathname === '/robots.txt') return send(req, res, 200, `User-agent: *\nAllow: /api/public/\nDisallow: /admin\nDisallow: /api/\nSitemap: ${SITE_URL || 'http://' + req.headers.host}/sitemap.xml\n`, { 'Content-Type': MIME['.txt'] });
     if (pathname === '/sitemap.xml') return send(req, res, 200, sitemap(req), { 'Content-Type': MIME['.xml'] });
     if (pathname === '/favicon.ico') return serveFile(req, res, path.join(ROOT, 'public', 'assets', 'img', 'favicon.svg'), 'public, max-age=3600');
     if (pathname === '/') {
       const al = String(req.headers['accept-language'] || '').toLowerCase();
       const lang = LANGS.includes(cookies.lang) ? cookies.lang : (al.startsWith('fr') ? 'fr' : al.startsWith('en') ? 'en' : 'ar');
-      return send(req, res, 302, '', { Location: '/' + lang + '/', 'Cache-Control': 'no-store' });
+      return send(req, res, 302, '', { Location: '/' + lang, 'Cache-Control': 'no-store' });
     }
     const m = pathname.match(ROUTE_RE);
     const status = m ? 200 : 404;

@@ -186,6 +186,11 @@ server.listen(0, async () => {
     await adm('/api/admin/translations', 'PUT', { ar: { wa: 'واتساب مخصص' }, en: {}, fr: {} });
     ok((await call('/api/public/bootstrap')).j.translations.ar.wa === 'واتساب مخصص', 'translation override');
     ok((await call('/sitemap.xml')).r.status === 200, 'sitemap');
+    const robots = await (await fetch(B + '/robots.txt')).text();
+    ok(robots.includes('Allow: /api/public/'), 'robots lets crawlers load the public API');
+    const homeHtml = await (await fetch(B + '/en')).text();
+    ok(/<div id="root"><div class="wrap seo"><h1>/.test(homeHtml) && homeHtml.includes('href="/en/cars"'), 'home has crawlable content');
+    ok(/<title>[^<]*Car Rental[^<]*<\/title>/.test(homeHtml), 'home title names the sections');
     {
       const q1 = await adm('/api/admin/items', 'POST', { type: 'faq', data: { question: { ar: 'كيف أحجز سيارة؟', en: 'How do I book?', fr: '' }, answer: { ar: 'عبر واتساب أو نموذج الطلب.', en: 'Via WhatsApp or the request form.', fr: '' }, published: true } });
       const q2 = await adm('/api/admin/items', 'POST', { type: 'faq', data: { question: { ar: 'سؤال مخفي' }, answer: { ar: 'لا يظهر' }, published: false } });
