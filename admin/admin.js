@@ -63,6 +63,9 @@ const mlv = o => (o && (o.ar || o.en || o.fr)) || '';
 const refCache = {};
 async function refItems(type) { return refCache[type] ||= await api('/api/admin/items?type=' + type); }
 
+// the browser draws file inputs in its own language, so ours stays hidden behind an Arabic button (still keyboard reachable)
+const dropzone = (input, title, hint) => h('label', { class: 'drop' }, input, h('b', null, '+ ' + title), h('small', null, hint));
+
 /* ---------- field editors: each returns {el, get()} ---------- */
 function editor(fd, value) {
   const wrap = (...kids) => h('div', { class: 'fld' }, h('b', null, fd.label + (fd.required ? ' *' : '')), ...kids);
@@ -99,13 +102,13 @@ function editor(fd, value) {
           try { const u = await upload(f); if (multi) { if (list.length < (fd.max || 30)) list.push(u); } else list = [u]; draw(); } catch (e) { toast(e.message, true); }
         } file.value = '';
       });
-      draw(); return { el: wrap(box, file), get: () => multi ? list : (list[0] || '') };
+      draw(); return { el: wrap(box, dropzone(file, multi ? 'اختر صوراً' : 'اختر صورة', 'JPG · PNG · WEBP · GIF')), get: () => multi ? list : (list[0] || '') };
     }
     case 'video': {
       let cur = value || ''; const box = h('div', { class: 'imgs' }), file = h('input', { type: 'file', accept: 'video/mp4,video/webm' });
       const draw = () => box.replaceChildren(...(cur ? [h('div', { class: 'im vid' }, h('video', { src: cur, controls: true, preload: 'metadata' }), h('div', null, h('button', { type: 'button', class: 'btn sm del', title: 'حذف الفيديو', onclick: () => { cur = ''; draw(); } }, '✕')))] : []));
       file.addEventListener('change', async () => { const f = file.files[0]; if (f) { try { toast('جاري رفع الفيديو…'); cur = await upload(f); draw(); } catch (e) { toast(e.message, true); } } file.value = ''; });
-      draw(); return { el: wrap(box, file), get: () => cur };
+      draw(); return { el: wrap(box, dropzone(file, 'اختر فيديو', 'MP4 · WebM، حتى 50MB')), get: () => cur };
     }
     case 'videos': {
       let list = [...(value || [])]; const box = h('div', { class: 'imgs' }), file = h('input', { type: 'file', accept: 'video/mp4,video/webm', multiple: true });
@@ -114,7 +117,7 @@ function editor(fd, value) {
         for (const f of file.files) { try { toast('جاري رفع الفيديو…'); const u = await upload(f); if (list.length < (fd.max || 6)) list.push(u); draw(); } catch (e) { toast(e.message, true); } }
         file.value = '';
       });
-      draw(); return { el: wrap(box, file), get: () => list };
+      draw(); return { el: wrap(box, dropzone(file, 'اختر فيديوهات', 'MP4 · WebM، حتى 50MB للفيديو')), get: () => list };
     }
     case 'order': {
       let arr = (value && value.length ? value : fd.options.map(o => o.v)); const box = h('div', { class: 'ord' });
@@ -204,10 +207,84 @@ async function entityView(type, main) {
 
 /* ---------- settings ---------- */
 async function settingsView(main) {
-  const vals = await api('/api/admin/settings'); const f = buildForm(schema.settings, vals);
-  main.replaceChildren(h('h1', null, 'المحتوى العام والإعدادات'), f.el, h('div', { class: 'savebar' }, h('button', { class: 'btn gold', onclick: async e => {
-    e.target.disabled = true; try { await api('/api/admin/settings', 'PUT', f.get()); toast('تم حفظ الإعدادات'); } catch (er) { showErr(f.errBox, er); } e.target.disabled = false;
-  } }, 'حفظ')));
+  const vals = await api('/api/admin/settings');
+  const CARDS = [['cars', 'تأجير السيارات', '255,40,50'], ['realestate', 'العقارات', '255,196,40'], ['grains', 'المواد الغذائية', '40,230,100'], ['petroleum', 'نقل البترول', '210,216,224']];
+  // group title in the schema → [order, short title, explanation]
+  const INFO = {
+    'الصفحة الرئيسية': [1, 'الصفحة الرئيسية', 'العبارة التعريفية، ووصف الموقع في محركات البحث، وترتيب الأقسام.'],
+    'نصوص بطاقات الأقسام (الشاشة الرئيسية)': [2, 'بطاقات الأقسام', 'العنوان والوصف ونص الزر لكل بطاقة. اترك الحقل فارغاً ليظهر النص الأصلي.'],
+    'الهوية والصور': [3, 'الهوية والصور', 'الشعار، وصور الغلاف والبطاقات، والفيديو.'],
+    'بيانات الشركة': [4, 'بيانات الشركة', 'اسم الشركة، والمقر، والدول التي تعمل فيها.'],
+    'التواصل': [5, 'التواصل', 'رابط واتساب والهاتف والبريد.'],
+    'التواصل الاجتماعي': [6, 'التواصل الاجتماعي', 'روابط الحسابات. اترك الرابط فارغاً لإخفاء أيقونته.']
+  };
+  const eds = {}, groups = new Map();
+  for (const fd of schema.settings) { const g = fd.group || 'أخرى'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(fd); }
+  const names = [...groups.keys()].sort((x, y) => (INFO[x]?.[0] || 99) - (INFO[y]?.[0] || 99));
+  const make = (fd, label) => { const ed = eds[fd.key] = editor(label ? { ...fd, label } : fd, vals[fd.key]); if (['ml', 'mltext', 'order', 'videos', 'video'].includes(fd.type)) ed.el.classList.add('wide'); return ed.el; };
+  const previews = [];
+  const cardBlock = (fields, [key, name, glow]) => {
+    const by = p => fields.find(x => x.key === p + key);
+    const title = h('h4'), text = h('p'), btn = h('span'), img = h('img', { alt: '', hidden: true });
+    previews.push(() => {
+      const src = eds['img_' + key]?.get() || '';
+      img.hidden = !src; if (src && img.getAttribute('src') !== src) img.src = src;
+      title.textContent = eds['card_title_' + key].get().ar.trim() || I18N.ar['nav.' + key] || name;
+      text.textContent = eds['card_text_' + key].get().ar.trim() || I18N.ar['card.' + key] || '';
+      btn.textContent = (eds['card_btn_' + key].get().ar.trim() || I18N.ar['home.explore'] || '') + ' ←';
+    });
+    return h('article', { class: 'scard', style: '--glow:' + glow },
+      h('div', { class: 'scard-preview', 'aria-hidden': 'true' }, img, h('div', null, title, text, btn)),
+      h('div', { class: 'scard-fields' }, h('h4', null, name), [['card_title_', 'العنوان'], ['card_text_', 'الوصف'], ['card_btn_', 'نص الزر']].map(([p, l]) => by(p) ? make(by(p), l) : null)));
+  };
+  const sections = names.map(g => {
+    const fields = groups.get(g), [, title, help] = INFO[g] || [0, g, ''];
+    const cards = fields.some(x => x.key.startsWith('card_title_'));
+    const body = cards ? h('div', { class: 'scards' }, CARDS.filter(([k]) => fields.some(x => x.key === 'card_title_' + k)).map(c => cardBlock(fields, c)))
+      : h('div', { class: 'fgrid' }, fields.map(fd => make(fd)));
+    return { g, title, el: h('section', { class: 'fsec', 'aria-label': title }, h('h3', { class: 'group' }, title), help ? h('p', { class: 'muted shelp' }, help) : null, body) };
+  });
+
+  const nav = h('div', { class: 'tx-nav', role: 'group', 'aria-label': 'أقسام الإعدادات' });
+  let current = sections[0];
+  const show = sec => {
+    current = sec;
+    for (const x of sections) x.el.hidden = x !== sec;
+    nav.replaceChildren(...sections.map(x => h('button', { type: 'button', 'aria-pressed': String(x === current), onclick: () => { show(x); window.scrollTo({ top: 0 }); } }, h('span', null, x.title), h('i', { class: 'dot', title: 'فيه تعديلات غير محفوظة', hidden: !changed(x) }))));
+  };
+  const get = () => Object.fromEntries(Object.entries(eds).map(([k, ed]) => [k, ed.get()]));
+  let saved = null;
+  const changed = sec => !!saved && groups.get(sec.g).some(fd => JSON.stringify(eds[fd.key].get()) !== saved[fd.key]);
+  const snapshot = () => Object.fromEntries(Object.entries(get()).map(([k, v]) => [k, JSON.stringify(v)]));
+  const status = h('span', { class: 'muted', role: 'status' });
+  const errBox = h('div', { class: 'errs', hidden: true });
+  const saveBtn = h('button', { type: 'button', class: 'btn gold', onclick: async () => {
+    saveBtn.disabled = true; const data = get(), snap = snapshot();
+    try { await api('/api/admin/settings', 'PUT', data); saved = snap; errBox.hidden = true; toast('تم حفظ الإعدادات'); } catch (er) { showErr(errBox, er); }
+    refresh();
+  } }, 'حفظ الإعدادات');
+  let queued = false;
+  const refresh = () => {
+    queued = false;
+    previews.forEach(p => p());
+    const dirtySecs = sections.filter(changed);
+    saveBtn.disabled = !dirtySecs.length;
+    status.textContent = dirtySecs.length ? 'تعديلات غير محفوظة في: ' + dirtySecs.map(x => x.title).join('، ') : 'كل التعديلات محفوظة';
+    status.classList.toggle('pending', !!dirtySecs.length);
+    [...nav.children].forEach((btn, i) => { btn.querySelector('.dot').hidden = !changed(sections[i]); });
+  };
+  const later = () => { if (!queued) { queued = true; setTimeout(refresh, 60); } };
+  const list = h('div', { class: 'tx-list' }, sections.map(x => x.el));
+  ['input', 'change', 'click'].forEach(ev => list.addEventListener(ev, later));
+  // uploads finish later and only redraw their thumbnails, so watch the fields themselves too (not the previews)
+  const watch = new MutationObserver(m => { if (m.some(x => x.target.closest && x.target.closest('.imgs, .ord'))) later(); });
+  watch.observe(list, { childList: true, subtree: true });
+  main.replaceChildren(h('div', { class: 'bar' }, h('h1', { style: 'margin:0' }, 'المحتوى والإعدادات'), h('span', { class: 'sp' }), h('a', { class: 'btn', href: '/ar/', target: '_blank' }, 'معاينة الموقع ↗')),
+    errBox, h('div', { class: 'tx-wrap' }, nav, list),
+    h('div', { class: 'savebar' }, status, h('span', { style: 'flex:1' }), saveBtn));
+  show(current);
+  saved = snapshot(); refresh();
+  leaveCheck = () => main.isConnected && sections.some(changed);
 }
 
 /* ---------- Excel / CSV import ---------- */
