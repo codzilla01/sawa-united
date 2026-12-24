@@ -140,3 +140,18 @@ svg text{fill:var(--mute);font-size:11px}
 .acts-cell .btn{padding:4px 8px;margin-inline-end:3px;font-size:.8rem}
 .tbl tbody tr:hover .acts-cell{background:#1f1d1c}
 @media(max-width:920px){.tbl .acts-cell{position:static;box-shadow:none}.tbl th,.tbl td{white-space:nowrap}}
+
+/* backups */
+.info{background:var(--card);border:1px solid var(--line);border-radius:var(--r2);padding:10px 16px;margin-bottom:18px;color:var(--silver);font-size:.9rem}.info summary{cursor:pointer;font-weight:600}.info p{margin:8px 0 2px;color:var(--mute)}
+.chips button[aria-pressed=true]{background:rgba(212,175,90,.18);border-color:var(--gold);color:var(--gold2);font-weight:600}
+.bks{display:grid;gap:12px}
+.bk{display:grid;grid-template-columns:minmax(220px,1.4fr) 140px minmax(220px,1fr) auto;gap:14px 18px;align-items:center;background:linear-gradient(180deg,var(--card),#151519);border:1px solid var(--line);border-radius:var(--r);padding:16px 20px;transition:border-color .2s}
+.bk:hover{border-color:var(--line2)}.bk.latest{border-color:rgba(212,175,90,.55)}
+.bk-title{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.bk-when .muted{font-size:.83rem}
+.bk-meta{display:flex;gap:26px}.bk-meta span{display:grid}.bk-meta small{color:var(--mute);font-size:.74rem}
+.bk-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.tag{justify-self:start;padding:3px 12px;border-radius:999px;font-size:.78rem;font-weight:600;background:rgba(139,143,154,.14);color:var(--silver);white-space:nowrap}
+.tag-manual{color:var(--gold2);background:rgba(212,175,90,.14)}.tag-auto{color:var(--ok);background:rgba(95,227,154,.12)}.tag-open{color:var(--info);background:rgba(122,178,255,.13)}.tag-pre-restore{color:var(--bad);background:rgba(255,123,123,.12)}
+@media(max-width:1250px){.bk{grid-template-columns:1fr auto}.bk>.tag{justify-self:end}.bk-acts{grid-column:1/-1;justify-content:flex-start;border-top:1px solid var(--line);padding-top:12px}}
+@media(max-width:560px){.bk{padding:14px}.bk-meta{grid-column:1/-1}.bk-acts .btn{flex:1 1 40%}}
+@media(max-width:560px){.grid4{grid-template-columns:1fr 1fr;gap:10px}.kpi{padding:12px 14px}.kpi b{font-size:1.35rem}}

@@ -431,19 +431,40 @@ function twofaCard() {
 /* ---------- backups ---------- */
 async function backupView(main) {
   const size = b => b > 1 << 30 ? (b / (1 << 30)).toFixed(2) + ' GB' : b > 1 << 20 ? (b / (1 << 20)).toFixed(1) + ' MB' : Math.ceil(b / 1024) + ' KB';
-  const REASON = { manual: 'يدوية', auto: 'تلقائية', 'pre-restore': 'قبل الاستعادة', uploaded: 'مرفوعة' };
+  const REASON = { manual: 'يدوية', auto: 'تلقائية', open: 'عند فتح اللوحة', 'pre-restore': 'قبل الاستعادة', uploaded: 'مرفوعة' };
   const body = h('div');
+  let filter = '', shown = 8;
+  const dateFmt = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const timeFmt = new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' });
+  const ago = ts => { const m = Math.round((Date.now() - new Date(ts)) / 60000); const r = new Intl.RelativeTimeFormat('ar-EG', { numeric: 'auto' }); return m < 60 ? r.format(-Math.max(m, 0), 'minute') : m < 1440 ? r.format(-Math.round(m / 60), 'hour') : r.format(-Math.round(m / 1440), 'day'); };
+  const del = (b, load) => async () => { if (!confirm('حذف نسخة ' + dateFmt.format(new Date(b.created)) + ' الساعة ' + timeFmt.format(new Date(b.created)) + ' نهائياً؟')) return; try { await api('/api/admin/backups/' + b.id, 'DELETE'); await load(); } catch { toast('تعذر الحذف', true); } };
+  const card = (b, latest, load) => { const d = new Date(b.created), url = '/api/admin/backups/' + b.id + '/download';
+    return h('article', { class: 'bk' + (latest ? ' latest' : '') },
+      h('div', { class: 'bk-when' },
+        h('div', { class: 'bk-title' }, h('b', null, dateFmt.format(d)), latest ? h('span', { class: 'badge ok' }, 'الأحدث') : null),
+        h('div', { class: 'muted' }, timeFmt.format(d) + ' · ' + ago(b.created))),
+      h('span', { class: 'tag tag-' + b.reason }, REASON[b.reason] || b.reason),
+      h('div', { class: 'bk-meta' }, h('span', null, h('small', null, 'قاعدة البيانات'), h('bdi', null, size(b.dbSize))), h('span', null, h('small', null, 'الملفات (' + b.uploads + ')'), h('bdi', null, size(b.uploadsSize)))),
+      h('div', { class: 'bk-acts' },
+        h('a', { class: 'btn sm', href: url, title: 'قاعدة البيانات مع كل الصور والفيديو' }, '⤓ تنزيل كامل'),
+        h('a', { class: 'btn sm', href: url + '?full=0', title: 'قاعدة البيانات بدون الصور والفيديو' }, '⤓ البيانات فقط'),
+        h('button', { type: 'button', class: 'btn sm', onclick: () => restoreModal(b.id, load) }, '↺ استعادة'),
+        h('button', { type: 'button', class: 'btn sm del', 'aria-label': 'حذف النسخة', onclick: del(b, load) }, 'حذف'))); };
   const load = async () => {
     const d = await api('/api/admin/backups');
-    body.replaceChildren(d.list.length ? h('div', { class: 'tblw' }, h('table', { class: 'tbl' },
-      h('thead', null, h('tr', null, h('th', null, 'التاريخ'), h('th', null, 'النوع'), h('th', null, 'قاعدة البيانات'), h('th', null, 'الملفات'), h('th', null, 'المدة'), h('th'))),
-      h('tbody', null, d.list.map(b => h('tr', null, h('td', { dir: 'ltr' }, new Date(b.created).toLocaleString('ar-EG')), h('td', null, REASON[b.reason] || b.reason), h('td', null, size(b.dbSize)), h('td', null, b.uploads + ' (' + size(b.uploadsSize) + ')'), h('td', null, (b.ms / 1000).toFixed(1) + ' ث'),
-        h('td', { class: 'row' },
-          h('a', { class: 'btn', href: '/api/admin/backups/' + b.id + '/download' }, 'تنزيل كامل'),
-          h('a', { class: 'btn', href: '/api/admin/backups/' + b.id + '/download?full=0' }, 'البيانات فقط'),
-          h('button', { class: 'btn gold', onclick: e => restoreModal(b.id, load) }, 'استعادة'),
-          h('button', { class: 'btn', onclick: async () => { if (!confirm('حذف هذه النسخة نهائياً؟')) return; try { await api('/api/admin/backups/' + b.id, 'DELETE'); load(); } catch { toast('تعذر الحذف', true); } } }, 'حذف')))))))
-      : h('p', { class: 'muted' }, 'لا توجد نسخ احتياطية بعد.'));
+    const list = [...d.list].sort((x, y) => new Date(y.created) - new Date(x.created));
+    if (!list.length) { body.replaceChildren(h('div', { class: 'card muted' }, 'لا توجد نسخ احتياطية بعد. اضغط «إنشاء نسخة الآن».')); return; }
+    const reasons = [...new Set(list.map(b => b.reason))]; if (filter && !reasons.includes(filter)) filter = '';
+    const draw = () => {
+      const vis = list.filter(b => !filter || b.reason === filter);
+      const kpi = (label, val) => h('div', { class: 'kpi' }, h('small', null, label), h('b', null, val));
+      body.replaceChildren(
+        h('div', { class: 'grid4' }, kpi('آخر نسخة', ago(list[0].created)), kpi('عدد النسخ المحفوظة', list.length), kpi('حجم قاعدة البيانات', h('bdi', null, size(list[0].dbSize))), kpi('الصور والفيديو', h('bdi', null, size(list[0].uploadsSize)))),
+        h('div', { class: 'chips', role: 'group', 'aria-label': 'تصفية النسخ' }, ['', ...reasons].map(r => h('button', { type: 'button', 'aria-pressed': String(filter === r), onclick: () => { filter = r; shown = 8; draw(); } }, (r ? REASON[r] || r : 'الكل') + ' (' + list.filter(b => !r || b.reason === r).length + ')'))),
+        h('div', { class: 'bks' }, vis.slice(0, shown).map(b => card(b, b === list[0], load))),
+        vis.length > shown ? h('button', { type: 'button', class: 'btn', style: 'display:flex;margin:14px auto 0', onclick: () => { shown += 20; draw(); } }, 'عرض المزيد (' + (vis.length - shown) + ')') : '');
+    };
+    draw();
   };
   const btn = h('button', { class: 'btn gold', onclick: async () => { btn.disabled = true; btn.textContent = 'جارٍ إنشاء النسخة...'; try { const r = await api('/api/admin/backups', 'POST', {}); toast('تم إنشاء النسخة في ' + (r.ms / 1000).toFixed(1) + ' ث'); await load(); } catch { toast('فشل إنشاء النسخة', true); } btn.disabled = false; btn.textContent = 'إنشاء نسخة الآن'; } }, 'إنشاء نسخة الآن');
   const ERRS = { 'unsupported file': 'نوع الملف غير مدعوم. ارفع ملف .tar.gz من «تنزيل كامل» أو sawa.db أو ملف نسخة JSON', 'invalid json': 'ملف JSON ليس نسخة احتياطية صالحة من الموقع', 'no database in archive': 'الملف المضغوط لا يحتوي على قاعدة بيانات', 'invalid database': 'قاعدة البيانات في الملف تالفة أو ليست لهذا الموقع', 'too large': 'الملف أكبر من 2GB' };
@@ -460,9 +481,9 @@ async function backupView(main) {
     upBtn.disabled = false; upBtn.textContent = 'رفع نسخة احتياطية';
   } });
   const upBtn = h('button', { class: 'btn', onclick: () => file.click() }, 'رفع نسخة احتياطية');
-  main.replaceChildren(h('h2', null, 'النسخ الاحتياطي'),
-    h('p', { class: 'muted' }, 'تُنشأ نسخة تلقائية كل 24 ساعة وتُحفظ آخر 14 نسخة. النسخ سريع: الصور والفيديو تُحفظ مرة واحدة فقط، وكل نسخة جديدة تضيف الملفات الجديدة فقط. الاستعادة لا تغيّر حساب الدخول.'),
-    h('div', { class: 'row', style: 'margin-bottom:14px' }, btn, upBtn, file), body);
+  main.replaceChildren(h('div', { class: 'bar' }, h('h1', { style: 'margin:0' }, 'النسخ الاحتياطي'), h('span', { class: 'sp' }), upBtn, btn, file),
+    h('details', { class: 'info' }, h('summary', null, 'كيف تعمل النسخ الاحتياطية؟'), h('p', null, 'تُنشأ نسخة تلقائية كل 24 ساعة وتُحفظ آخر 14 نسخة، ونسخة عند فتح اللوحة وتُحفظ آخر 10 منها. النسخ سريع: الصور والفيديو تُحفظ مرة واحدة فقط. الاستعادة تعرض الفروق أولاً ولا تغيّر حساب الدخول.')),
+    body);
   await load();
 }
 
