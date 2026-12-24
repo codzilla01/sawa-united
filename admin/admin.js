@@ -303,66 +303,99 @@ function lineChart(keys, series, W = 760, H = 240) {
   const step = Math.ceil(keys.length / 8);
   keys.forEach((k, i) => { if (i % step === 0) s.append(svg('text', { x: x(i), y: H - 8, 'text-anchor': 'middle' }, k.length > 7 ? k.slice(5) : k)); });
   for (const se of series) {
+    if (se.fill && keys.length > 1) s.append(svg('polygon', { points: x(0) + ',' + y(0) + ' ' + se.data.map((v, i) => `${x(i)},${y(v)}`).join(' ') + ' ' + x(keys.length - 1) + ',' + y(0), fill: se.color, opacity: .12 }));
     s.append(svg('polyline', { points: se.data.map((v, i) => `${x(i)},${y(v)}`).join(' '), fill: 'none', stroke: se.color, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }));
     se.data.forEach((v, i) => { if (keys.length <= 40) s.append(svg('circle', { cx: x(i), cy: y(v), r: 3, fill: se.color }, svg('title', {}, `${keys[i]}: ${v}`))); });
   }
   return s;
 }
-function barChart(rows, series, W = 760) {
-  const rowH = 26 * series.length + 14, H = rows.length * rowH + 10; const max = Math.max(1, ...rows.flatMap(r => series.map(s => r[s.key])));
-  const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': 'مقارنة' });
-  rows.forEach((r, i) => {
-    s.append(svg('text', { x: 0, y: i * rowH + 14 }, r.label));
-    series.forEach((se, j) => { const w = Math.max(2, r[se.key] / max * (W - 190)); s.append(svg('rect', { x: 90, y: i * rowH + j * 24 + 4, width: w, height: 18, rx: 4, fill: se.color }), svg('text', { x: 96 + w, y: i * rowH + j * 24 + 17 }, String(r[se.key]))); });
-  });
-  return s;
-}
 const legend = items => h('div', { class: 'legend' }, items.map(([n, c]) => h('span', null, h('i', { style: `background:${c}` }), n)));
 
 async function dashboardView(main) {
-  const iso = d => d.toISOString().slice(0, 10); const today = new Date();
-  const st = { from: iso(new Date(Date.now() - 29 * 864e5)), to: iso(today), group: 'day' };
-  const out = h('div');
-  healthBanner(main);
-  const from = h('input', { type: 'date', value: st.from }), to = h('input', { type: 'date', value: st.to });
+  const DAY = 864e5;
+  const iso = d => new Date(d).toISOString().slice(0, 10);
+  const out = h('div'), period = h('p', { class: 'muted period' });
+  let last = null, seq = 0, active = 30;
+  const from = h('input', { type: 'date', value: iso(Date.now() - 29 * DAY) }), to = h('input', { type: 'date', value: iso(Date.now()) });
   const grp = h('select', null, [['day', 'يومي'], ['week', 'أسبوعي'], ['month', 'شهري'], ['year', 'سنوي']].map(([v, l]) => h('option', { value: v }, l)));
-  const preset = (days, g) => () => { from.value = iso(new Date(Date.now() - (days - 1) * 864e5)); to.value = iso(new Date()); grp.value = g; load(); };
-  const wk = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'جارٍ حساب مقارنة الأسبوع…'));
-  (async () => {
-    const day = n => iso(new Date(Date.now() - n * 864e5));
-    try {
-      const [cur, prev] = await Promise.all([api('/api/admin/stats?from=' + day(6) + '&to=' + day(0) + '&group=week'), api('/api/admin/stats?from=' + day(13) + '&to=' + day(7) + '&group=week')]);
-      const row = (l, c, p) => { const ch = p ? Math.round((c - p) / p * 100) : null; return h('tr', null, h('td', null, l), h('td', null, c), h('td', null, p), h('td', { style: ch == null ? '' : 'color:' + (ch >= 0 ? '#2e9d5b' : '#d64545') }, ch == null ? '—' : (ch > 0 ? '+' : '') + ch + '%')); };
-      const C = cur.totals, P = prev.totals;
-      wk.replaceChildren(h('h3', { style: 'margin-top:0' }, 'آخر 7 أيام مقابل الأسبوع السابق'), h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'المؤشر'), h('th', null, 'هذا الأسبوع'), h('th', null, 'الأسبوع السابق'), h('th', null, 'التغيّر'))), h('tbody', null, row('الزيارات', C.views, P.views), row('نقرات واتساب', C.wa, P.wa), row('طلبات العملاء', C.leads || 0, P.leads || 0))));
-    } catch { wk.remove(); }
-  })();
-  main.replaceChildren(h('h1', null, 'الإحصائيات والتحليلات'), h('div', { class: 'bar' },
-    h('button', { class: 'btn', onclick: preset(1, 'day') }, 'اليوم'), h('button', { class: 'btn', onclick: preset(7, 'day') }, '7 أيام'), h('button', { class: 'btn', onclick: preset(30, 'day') }, '30 يوماً'), h('button', { class: 'btn', onclick: preset(90, 'week') }, '90 يوماً'), h('button', { class: 'btn', onclick: preset(365, 'month') }, 'سنة'), h('button', { class: 'btn', onclick: preset(1825, 'year') }, '5 سنوات'),
-    h('label', { class: 'f' }, 'من', from), h('label', { class: 'f' }, 'إلى', to), h('label', { class: 'f' }, 'التجميع', grp), h('button', { class: 'btn gold', onclick: () => load() }, 'تطبيق')), wk, out);
+  const PRESETS = [[1, 'day', 'اليوم'], [7, 'day', '7 أيام'], [30, 'day', '30 يوماً'], [90, 'week', '90 يوماً'], [365, 'month', 'سنة'], [1825, 'year', '5 سنوات']];
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'الفترة' });
+  const drawSeg = () => seg.replaceChildren(...PRESETS.map(([days, g, l]) => h('button', { type: 'button', 'aria-pressed': String(active === days), onclick: () => { active = days; from.value = iso(Date.now() - (days - 1) * DAY); to.value = iso(Date.now()); grp.value = g; drawSeg(); load(); } }, l)));
+  drawSeg();
+  const custom = h('details', { class: 'info' }, h('summary', null, 'فترة مخصصة'),
+    h('div', { class: 'bar', style: 'margin:12px 0 6px' }, h('label', { class: 'f' }, 'من', from), h('label', { class: 'f' }, 'إلى', to), h('label', { class: 'f' }, 'التجميع', grp), h('button', { type: 'button', class: 'btn gold', onclick: () => { active = 0; drawSeg(); load(); } }, 'تطبيق')));
+  const exportCsv = () => {
+    if (!last) return;
+    const rows = [['النوع', 'العنصر', 'المشاهدات', 'واتساب', 'طلبات']];
+    for (const t of Object.keys(last.top)) for (const r of last.top[t]) rows.push([t, r.name, r.views, r.wa, r.leads || 0]);
+    const q = c => '"' + String(c).replace(/"/g, '""').replace(/^([=+@-])/, "'$1") + '"';
+    const u = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' }));
+    const l = h('a', { href: u, download: 'stats-' + last.from + '_' + last.to + '.csv' });
+    document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+  };
+  main.replaceChildren(h('div', { class: 'bar' }, h('h1', { style: 'margin:0' }, 'الإحصائيات'), h('span', { class: 'sp' }), h('button', { type: 'button', class: 'btn', onclick: exportCsv }, '⤓ تصدير CSV')),
+    h('div', { class: 'bar' }, seg, h('span', { class: 'sp' }), period), custom, out);
+  healthBanner(main);
+
+  const n = v => (v || 0).toLocaleString('en');
+  const conv = T => T.detail ? Math.round(((T.leads || 0) + T.wa) / T.detail * 1000) / 10 : 0;
+  // change against the period of the same length that ends the day before
+  const delta = (c, p) => {
+    if (p == null) return null;
+    if (!p) return h('span', { class: 'delta' }, c ? 'لا توجد بيانات سابقة للمقارنة' : 'لا تغيير');
+    const ch = Math.round((c - p) / p * 100);
+    return h('span', { class: 'delta ' + (ch > 0 ? 'up' : ch < 0 ? 'down' : '') }, h('bdi', { dir: 'ltr' }, (ch > 0 ? '▲ +' : ch < 0 ? '▼ ' : '') + ch + '%'), ' عن الفترة السابقة');
+  };
+  const big = (label, value, d, color) => h('div', { class: 'kpi big', style: '--c:' + color }, h('small', null, label), h('b', null, value), d);
+  const panel = (title, ...kids) => h('section', { class: 'card' }, h('h3', { class: 'ph' }, title), ...kids);
+  const chart = node => h('div', { class: 'chart' }, node);
+
+  const topPanel = d => {
+    const TABS = [['car', 'السيارات'], ['property', 'العقارات'], ['product', 'المواد الغذائية'], ['petservice', 'خدمات البترول']];
+    let tab = (TABS.find(([k]) => d.top[k].length) || TABS[0])[0];
+    const tabs = h('div', { class: 'seg' }), list = h('div');
+    const draw = () => {
+      tabs.replaceChildren(...TABS.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(tab === k), onclick: () => { tab = k; draw(); } }, l)));
+      const rows = d.top[tab], max = Math.max(1, ...rows.map(r => r.views));
+      list.replaceChildren(rows.length ? h('ol', { class: 'rank' }, rows.map((r, i) => h('li', null, h('span', { class: 'rk' }, i + 1),
+        h('div', { class: 'rk-main' }, h('b', null, r.name), h('div', { class: 'meter' }, h('i', { style: 'width:' + Math.round(r.views / max * 100) + '%' }))),
+        h('div', { class: 'rk-nums' }, [['مشاهدة', r.views], ['واتساب', r.wa], ['طلب', r.leads || 0]].map(([l, v]) => h('span', null, h('b', null, n(v)), h('small', null, l)))))))
+        : h('div', { class: 'empty' }, h('span', null, 'لا توجد بيانات في هذه الفترة.')));
+    };
+    draw();
+    return panel('الأكثر مشاهدة', tabs, list);
+  };
+
   async function load() {
+    const my = ++seq;
     out.replaceChildren(h('p', { class: 'muted' }, 'جارٍ التحميل…'));
-    let d; try { d = await api(`/api/admin/stats?from=${from.value}&to=${to.value}&group=${grp.value}`); } catch { out.replaceChildren(h('p', { class: 'errs' }, 'تعذر تحميل الإحصائيات')); return; }
-    const T = d.totals; const secs = ['home', 'cars', 'realestate', 'grains', 'petroleum'];
-    const kpi = (l, v) => h('div', { class: 'kpi' }, h('small', null, l), h('b', null, v.toLocaleString('en')));
-    const topTbl = (title, rows) => h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, title), rows.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'العنصر'), h('th', null, 'المشاهدات'), h('th', null, 'نقرات واتساب'), h('th', null, 'طلبات'))), h('tbody', null, rows.map(r => h('tr', null, h('td', null, r.name), h('td', null, r.views), h('td', null, r.wa), h('td', null, r.leads || 0))))) : h('p', { class: 'muted' }, 'لا توجد بيانات في هذه الفترة.'));
+    const start = new Date(from.value), end = new Date(to.value);
+    const days = Math.max(1, Math.round((end - start) / DAY) + 1);
+    let d, prev = null;
+    try {
+      const q = (f, t, g) => api('/api/admin/stats?from=' + f + '&to=' + t + '&group=' + g);
+      [d, prev] = await Promise.all([q(from.value, to.value, grp.value), q(iso(+start - days * DAY), iso(+start - DAY), grp.value).catch(() => null)]);
+    } catch { if (my === seq) out.replaceChildren(h('p', { class: 'errs' }, 'تعذر تحميل الإحصائيات')); return; }
+    if (my !== seq) return; // a newer period was chosen while this one loaded
+    last = d;
+    period.textContent = 'من ' + d.from + ' إلى ' + d.to;
+    const T = d.totals, P = prev ? prev.totals : null;
+    const secs = d.engagement, max = Math.max(1, ...secs.map(e => e.total));
+    const names = ['home', 'cars', 'realestate', 'grains', 'petroleum'];
     out.replaceChildren(
-      h('div', { class: 'grid4' }, kpi('إجمالي الزيارات', T.views), kpi('الصفحة الرئيسية', T.home), kpi('قسم السيارات', T.cars), kpi('القسم العقاري', T.realestate), kpi('المواد الغذائية', T.grains), kpi('خدمات البترول', T.petroleum), kpi('زيارات صفحات التفاصيل', T.detail), kpi('نقرات واتساب', T.wa), kpi('طلبات العملاء', T.leads || 0), kpi('نسبة التحويل %', T.detail ? Math.round((T.leads + T.wa) / T.detail * 1000) / 10 : 0), kpi('متوسط الزيارات يومياً', Math.round(T.views / Math.max(1, Math.round((new Date(d.to) - new Date(d.from)) / 864e5) + 1)))),
-      h('div', { class: 'bar' }, h('button', { class: 'btn', onclick: () => {
-        const rows = [['النوع', 'العنصر', 'المشاهدات', 'واتساب', 'طلبات']];
-        for (const t of Object.keys(d.top)) for (const r of d.top[t]) rows.push([t, r.name, r.views, r.wa, r.leads || 0]);
-        const q = c => '"' + String(c).replace(/"/g, '""').replace(/^([=+@-])/, "'$1") + '"';
-        const csv = '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
-        const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-        const l = h('a', { href: u, download: 'stats-' + from.value + '_' + to.value + '.csv' });
-        document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000);
-      } }, 'تصدير CSV')),
-      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'الزيارات ونقرات واتساب'), legend([['الزيارات', COLORS.views], ['نقرات واتساب', COLORS.wa]]), lineChart(d.series.keys, [{ data: d.series.views, color: COLORS.views }, { data: d.series.wa, color: COLORS.wa }])),
-      h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'مقارنة زيارات الأقسام عبر الزمن'), legend(secs.map(s => [SEC_NAMES[s], COLORS[s]])), lineChart(d.series.keys, secs.map(s => ({ data: d.series.bySection[s], color: COLORS[s] })))),
+      h('div', { class: 'grid4 heroes' },
+        big('إجمالي الزيارات', n(T.views), delta(T.views, P && P.views), COLORS.views),
+        big('نقرات واتساب', n(T.wa), delta(T.wa, P && P.wa), COLORS.wa),
+        big('طلبات العملاء', n(T.leads), delta(T.leads || 0, P && (P.leads || 0)), '#7ab2ff'),
+        big('نسبة التحويل', conv(T) + '%', delta(conv(T), P && conv(P)), '#c79bff')),
+      h('div', { class: 'ministats' }, [['متوسط الزيارات يومياً', n(Math.round(T.views / days))], ['زيارات صفحات التفاصيل', n(T.detail)]].map(([l, v]) => h('span', null, l, h('b', null, v)))),
+      panel('الزيارات ونقرات واتساب', legend([['الزيارات', COLORS.views], ['نقرات واتساب', COLORS.wa]]), chart(lineChart(d.series.keys, [{ data: d.series.views, color: COLORS.views, fill: true }, { data: d.series.wa, color: COLORS.wa }]))),
       h('div', { class: 'cols2' },
-        h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'مقارنة الزيارات والنقرات (الأقسام)'), legend([['الزيارات', COLORS.views], ['نقرات واتساب', COLORS.wa]]), barChart(d.engagement.map(e => ({ label: SEC_NAMES[e.section], views: e.views, wa: e.wa })), [{ key: 'views', color: COLORS.views }, { key: 'wa', color: COLORS.wa }])),
-        h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'أكثر الأقسام تفاعلاً (زيارات + نقرات)'), h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, '#'), h('th', null, 'القسم'), h('th', null, 'التفاعل'))), h('tbody', null, d.engagement.map((e, i) => h('tr', null, h('td', null, i + 1), h('td', null, SEC_NAMES[e.section]), h('td', null, e.total))))))),
-      h('div', { class: 'cols2' }, topTbl('أكثر السيارات مشاهدة', d.top.car), topTbl('أكثر العقارات مشاهدة', d.top.property), topTbl('أكثر منتجات الحبوب مشاهدة', d.top.product), topTbl('أكثر خدمات البترول مشاهدة', d.top.petservice)),
+        panel('الأقسام الأكثر تفاعلاً', h('ul', { class: 'secbars' }, secs.map(e => h('li', null,
+          h('div', { class: 'sb-top' }, h('b', null, SEC_NAMES[e.section]), h('span', { class: 'muted' }, n(e.views) + ' زيارة · ' + n(e.wa) + ' واتساب')),
+          h('div', { class: 'meter' }, h('i', { style: 'width:' + Math.round(e.total / max * 100) + '%;background:' + COLORS[e.section] })))))),
+        panel('زيارات الأقسام عبر الزمن', legend(names.map(k => [SEC_NAMES[k], COLORS[k]])), chart(lineChart(d.series.keys, names.map(k => ({ data: d.series.bySection[k], color: COLORS[k] })), 520, 260)))),
+      topPanel(d),
       h('p', { class: 'muted' }, 'تُسجَّل الأحداث دون أي بيانات شخصية (لا عنوان IP ولا ملفات تعريف ارتباط ولا معرّف زائر).'));
   }
   load();
