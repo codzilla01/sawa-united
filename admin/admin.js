@@ -529,7 +529,6 @@ async function healthView(main) {
   const edit = r => r.type === 'settings' ? h('button', { class: 'btn sm', onclick: () => go('settings') }, 'الإعدادات') : h('button', { class: 'btn sm', onclick: () => go(r.type) }, 'فتح القسم');
   main.replaceChildren(h('h1', null, 'صحة المحتوى'),
     h('p', { class: 'muted' }, 'آخر نسخة احتياطية على السيرفر: ' + (ago(d.lastBackup) || 'لا توجد') + ' (' + d.backupCount + ' نسخة). آخر نسخة كاملة نزّلتها: ' + (ago(d.lastFullDownload) || 'لم تنزّل بعد') + '.'),
-    h('p', { class: d.backupEmailError ? 'errs' : 'muted' }, !d.backupEmail ? '✉ إرسال النسخة الاحتياطية بالبريد: غير مفعّل (ينقص إعداد SMTP و BACKUP_EMAIL في الاستضافة).' : d.backupEmailError ? '✉ فشل آخر إرسال للنسخة الاحتياطية: ' + d.backupEmailError : '✉ إرسال النسخة الاحتياطية بالبريد: مفعّل. آخر إرسال: ' + (ago(d.lastBackupEmail) || 'لم يُرسل بعد') + '.'),
     h('p', { class: 'muted' }, d.emailAlerts ? '✉ إشعارات البريد للطلبات الجديدة: مفعّلة.' : '✉ إشعارات البريد للطلبات الجديدة: غير مفعّلة (تظهر الطلبات في صفحة «طلبات العملاء» فقط).'),
     d.missingImages.length ? h('div', null, h('p', { class: 'errs' }, d.missingImages.length + ' صورة مرتبطة بالمحتوى لكنها غير موجودة. أعد رفعها من صفحة العنصر.'),
       h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'النوع'), h('th', null, 'العنصر'), h('th', null, 'الملف المفقود'), h('th'))),
