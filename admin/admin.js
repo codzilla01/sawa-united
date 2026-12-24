@@ -563,23 +563,60 @@ async function healthView(main) {
 }
 // Quote / booking requests from the public site
 async function leadsView(main) {
-  let only = 'new';
-  const body = h('div');
+  let filter = 'new', query = '', all = [];
+  const stats = h('div'), chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'تصفية الطلبات' }), body = h('div', { class: 'leads' });
   const WA = p => { let n = String(p).replace(/[^\d+]/g, ''); if (n.startsWith('+')) n = n.slice(1); else if (n.startsWith('00')) n = n.slice(2); else if (/^0\d{9,10}$/.test(n)) n = '20' + n.slice(1); return n; };
-  const load = async () => {
-    const rows = await api('/api/admin/leads' + (only === 'new' ? '?status=new' : ''));
-    body.replaceChildren(rows.length ? h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['الوقت', 'النوع', 'بخصوص', 'الاسم', 'الهاتف', 'التفاصيل', 'الحالة', ''].map(x => h('th', null, x)))),
-      h('tbody', null, rows.map(r => h('tr', { style: r.status === 'new' ? 'background:rgba(212,175,90,.07)' : '' },
-        h('td', { dir: 'ltr' }, new Date(r.ts.replace(' ', 'T') + 'Z').toLocaleString('ar-EG')), h('td', null, r.kind === 'booking' ? 'حجز' : 'عرض سعر'), h('td', null, r.item_title || '—'), h('td', null, r.name),
-        h('td', { dir: 'ltr' }, h('a', { href: 'tel:' + r.phone.replace(/[^\d+]/g, '') }, r.phone), ' ', h('a', { href: 'https://wa.me/' + WA(r.phone), target: '_blank', rel: 'noopener noreferrer', title: 'واتساب' }, '💬')),
-        h('td', { style: 'max-width:260px;white-space:pre-wrap' }, [r.date_from ? 'من ' + r.date_from + (r.date_to ? ' إلى ' + r.date_to : '') : '', r.email || '', r.message || '', r.note ? '📝 ' + r.note : ''].filter(Boolean).join('\n')),
-        h('td', null, r.status === 'new' ? 'جديد' : 'تمت المتابعة'),
-        h('td', { class: 'row' }, h('button', { class: 'btn sm', onclick: async () => { const n = prompt('ملاحظة على هذا الطلب (مثلاً: اتصلت به، سعر مقترح…)', r.note || ''); if (n === null) return; await api('/api/admin/leads/' + r.id, 'PUT', { note: n }); load(); } }, '📝 ملاحظة'), h('button', { class: 'btn sm', onclick: async () => { await api('/api/admin/leads/' + r.id, 'PUT', { status: r.status === 'new' ? 'done' : 'new' }); load(); } }, r.status === 'new' ? 'تمت المتابعة' : 'إعادة فتح'),
-          h('button', { class: 'btn sm del', onclick: async () => { if (!confirm('حذف هذا الطلب نهائياً؟')) return; await api('/api/admin/leads/' + r.id, 'DELETE'); load(); } }, 'حذف'))))))) : h('p', { class: 'muted' }, only === 'new' ? 'لا توجد طلبات جديدة.' : 'لا توجد طلبات بعد.'));
+  const when = r => new Date(r.ts.replace(' ', 'T') + 'Z');
+  const full = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+  const rel = new Intl.RelativeTimeFormat('ar-EG', { numeric: 'auto' });
+  const ago = d => { const m = Math.max(0, Math.round((Date.now() - d) / 60000)); return m < 60 ? rel.format(-m, 'minute') : m < 1440 ? rel.format(-Math.round(m / 60), 'hour') : rel.format(-Math.round(m / 1440), 'day'); };
+  const norm = v => String(v || '').toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+  const save = async (fn, ok) => { try { await fn(); if (ok) toast(ok); await load(); } catch (e) { if (e.message !== ENDED_MSG) toast('تعذر تنفيذ العملية', true); } };
+  // the note is edited inside the card, so a long note is readable while typing
+  const noteBox = r => {
+    const box = h('div', { class: 'ld-note' });
+    const show = () => box.replaceChildren(r.note ? h('div', { class: 'ld-notetext' }, h('small', null, 'ملاحظتك'), r.note) : '', h('button', { type: 'button', class: 'linkbtn', onclick: edit }, r.note ? 'تعديل الملاحظة' : '+ إضافة ملاحظة'));
+    const edit = () => {
+      const t = h('textarea', { maxlength: 1000, 'aria-label': 'ملاحظة على الطلب', placeholder: 'مثلاً: اتصلت به، السعر المقترح…' }); t.value = r.note || '';
+      box.replaceChildren(t, h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn sm gold', onclick: () => save(() => api('/api/admin/leads/' + r.id, 'PUT', { note: t.value }), 'تم حفظ الملاحظة') }, 'حفظ الملاحظة'), h('button', { type: 'button', class: 'btn sm', onclick: show }, 'إلغاء')));
+      t.focus();
+    };
+    show(); return box;
   };
-  const sel = h('select', { onchange: () => { only = sel.value; load(); } }, h('option', { value: 'new' }, 'الجديدة فقط'), h('option', { value: 'all' }, 'كل الطلبات'));
-  main.replaceChildren(h('h1', null, 'طلبات العملاء'), h('p', { class: 'muted' }, 'طلبات عروض الأسعار والحجز التي يرسلها الزوار من صفحات السيارات والعقارات والمنتجات. بيانات العملاء ظاهرة لك فقط.'),
-    h('div', { class: 'bar' }, sel, h('a', { class: 'btn', href: '/api/admin/leads/export' }, 'تنزيل Excel/CSV')), body);
+  const card = r => {
+    const d = when(r), isNew = r.status === 'new', tel = r.phone.replace(/[^\d+]/g, '');
+    const fact = (label, val, ltr) => val ? h('span', null, h('small', null, label), h('bdi', { dir: ltr ? 'ltr' : null }, val)) : null;
+    return h('article', { class: 'ld' + (isNew ? ' new' : '') },
+      h('header', { class: 'ld-head' },
+        h('span', { class: 'ld-av', 'aria-hidden': 'true' }, [...r.name.trim()][0] || '؟'),
+        h('div', { class: 'ld-who' }, h('b', null, r.name), h('a', { href: 'tel:' + tel, dir: 'ltr' }, r.phone)),
+        h('div', { class: 'ld-tags' }, h('span', { class: 'tag ' + (r.kind === 'booking' ? 'tag-open' : 'tag-manual') }, r.kind === 'booking' ? 'حجز' : 'عرض سعر'), h('span', { class: 'badge ' + (isNew ? 'ok' : 'off') }, isNew ? 'جديد' : 'تمت المتابعة')),
+        h('time', { class: 'ld-time', title: full.format(d) }, h('b', null, ago(d)), h('small', null, full.format(d)))),
+      h('div', { class: 'ld-facts' }, fact('بخصوص', r.item_title), fact('من تاريخ', r.date_from, true), fact('إلى تاريخ', r.date_to, true), fact('البريد', r.email, true)),
+      r.message ? h('p', { class: 'ld-msg' }, r.message) : null,
+      noteBox(r),
+      h('footer', { class: 'ld-acts' },
+        h('a', { class: 'btn sm wa', href: 'https://wa.me/' + WA(r.phone), target: '_blank', rel: 'noopener noreferrer' }, 'واتساب'),
+        h('a', { class: 'btn sm', href: 'tel:' + tel }, 'اتصال'),
+        r.email ? h('a', { class: 'btn sm', href: 'mailto:' + r.email }, 'بريد') : null,
+        h('button', { type: 'button', class: 'btn sm', onclick: async () => { try { await navigator.clipboard.writeText(r.phone); toast('تم نسخ الرقم'); } catch { toast('تعذر النسخ', true); } } }, 'نسخ الرقم'),
+        h('span', { class: 'sp' }),
+        h('button', { type: 'button', class: 'btn sm' + (isNew ? ' gold' : ''), onclick: () => save(() => api('/api/admin/leads/' + r.id, 'PUT', { status: isNew ? 'done' : 'new' }), isNew ? 'نُقل إلى «تمت المتابعة»' : 'أعيد فتح الطلب') }, isNew ? '✓ تمت المتابعة' : 'إعادة فتح'),
+        h('button', { type: 'button', class: 'btn sm del', onclick: () => { if (confirm('حذف طلب ' + r.name + ' نهائياً؟')) save(() => api('/api/admin/leads/' + r.id, 'DELETE'), 'تم الحذف'); } }, 'حذف')));
+  };
+  const draw = () => {
+    const n = s => all.filter(r => r.status === s).length, today = new Date().toDateString();
+    const kpi = (label, val) => h('div', { class: 'kpi' }, h('small', null, label), h('b', null, val));
+    stats.replaceChildren(h('div', { class: 'grid4' }, kpi('بانتظار المتابعة', n('new')), kpi('وصلت اليوم', all.filter(r => when(r).toDateString() === today).length), kpi('تمت متابعتها', n('done')), kpi('إجمالي الطلبات', all.length)));
+    chips.replaceChildren(...[['new', 'الجديدة', n('new')], ['done', 'تمت المتابعة', n('done')], ['', 'الكل', all.length]].map(([k, l, c]) => h('button', { type: 'button', 'aria-pressed': String(filter === k), onclick: () => { filter = k; draw(); } }, l + ' (' + c + ')')));
+    const q = norm(query.trim());
+    const vis = all.filter(r => (!filter || r.status === filter) && (!q || norm([r.name, r.phone, r.email, r.item_title, r.message, r.note].join(' ')).includes(q)));
+    body.replaceChildren(...(vis.length ? vis.map(card) : [h('div', { class: 'empty' }, h('b', null, q ? 'لا توجد نتائج لهذا البحث' : filter === 'new' ? 'لا توجد طلبات جديدة 🎉' : 'لا توجد طلبات هنا بعد'), h('span', null, 'تظهر هنا طلبات عروض الأسعار والحجز التي يرسلها الزوار من الموقع.'))]));
+  };
+  const load = async () => { all = await api('/api/admin/leads'); draw(); };
+  const search = h('input', { type: 'search', class: 'ld-search', placeholder: 'بحث بالاسم أو الرقم أو المنتج…', 'aria-label': 'بحث في الطلبات', oninput: () => { query = search.value; draw(); } });
+  main.replaceChildren(h('div', { class: 'bar' }, h('h1', { style: 'margin:0' }, 'طلبات العملاء'), h('span', { class: 'sp' }), h('button', { type: 'button', class: 'btn', onclick: () => save(async () => {}, 'تم التحديث') }, '↻ تحديث'), h('a', { class: 'btn', href: '/api/admin/leads/export' }, '⤓ تنزيل Excel/CSV')),
+    stats, h('div', { class: 'bar' }, chips, h('span', { class: 'sp' }), search), body);
   await load();
 }
 async function auditView(main) {
