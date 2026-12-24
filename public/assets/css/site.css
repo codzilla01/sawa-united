@@ -280,3 +280,7 @@ html,body{top:0!important}.goog-text-highlight{background:none!important;box-sha
 
 .vid-sound{position:absolute;bottom:56px;inset-inline-end:12px;z-index:3;padding:9px 16px;border:0;border-radius:999px;background:linear-gradient(135deg,#f1d98b,#d4af5a);color:#1a1405;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.5)}
 .vid-sound[hidden]{display:none}
+
+/* section titles glow in the frame colour */
+.tile .t h3{color:rgb(var(--glow));text-shadow:0 0 8px rgba(var(--glow),.9),0 0 18px rgba(var(--glow),.55),0 1px 3px #000}
+.tile.tl-petroleum .t h3{color:#dfe3e8;text-shadow:0 0 8px rgba(223,227,232,.75),0 0 18px rgba(180,185,192,.5),0 1px 3px #000}

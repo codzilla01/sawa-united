@@ -1,7 +1,7 @@
 ﻿(() => {
 'use strict';
 const LANGS = [['ar', 'العربية'], ['en', 'English'], ['fr', 'Français']];
-const SEC_NAMES = { home: 'الرئيسية', cars: 'السيارات', realestate: 'العقارات', grains: 'الحبوب والبقوليات', petroleum: 'البترول' };
+const SEC_NAMES = { home: 'الرئيسية', cars: 'السيارات', realestate: 'العقارات', grains: 'المواد الغذائية', petroleum: 'البترول' };
 const COLORS = { views: '#d4af5a', wa: '#25d366', home: '#c8ccd2', cars: '#d4af5a', realestate: '#6aa9ff', grains: '#7ed67e', petroleum: '#ff9b5e' };
 let csrf = '', schema = null, me = null, view = 'dashboard';
 const $ = (s, r = document) => r.querySelector(s);
@@ -208,7 +208,7 @@ async function settingsView(main) {
 /* ---------- Excel / CSV import ---------- */
 async function importView(main) {
   let type = 'car', parsed = null; const imageMap = {};
-  const typeSel = h('select', { onchange: () => { type = typeSel.value; parsed = null; draw(); } }, [['car', 'السيارات'], ['property', 'العقارات'], ['product', 'منتجات الحبوب والبقوليات']].map(([v, l]) => h('option', { value: v }, l)));
+  const typeSel = h('select', { onchange: () => { type = typeSel.value; parsed = null; draw(); } }, [['car', 'السيارات'], ['property', 'العقارات'], ['product', 'منتجات المواد الغذائية']].map(([v, l]) => h('option', { value: v }, l)));
   const body = h('div'); const imgStatus = h('p', { class: 'muted' }, 'لم تُرفع صور بعد.'); const result = h('div');
   main.replaceChildren(h('h1', null, 'استيراد من Excel'), h('div', { class: 'card form' }, h('label', { class: 'f' }, 'نوع البيانات', typeSel)), body, result);
   const imgInput = h('input', { type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp,image/gif' });
@@ -259,7 +259,7 @@ async function importView(main) {
 /* ---------- translations ---------- */
 const TX_GROUPS = [
   ['الصفحة الرئيسية', ['home', 'card', 'presence']], ['القائمة والتذييل', ['nav', 'footer', 'theme']], ['السيارات والحجز', ['cars', 'rent', 'quote', 'cal']],
-  ['العقارات', ['re', 'price', 'per', 'map', 'similar']], ['الحبوب والبقوليات', ['gr']], ['نقل البترول', ['pe']], ['الأسئلة الشائعة', ['faq']],
+  ['العقارات', ['re', 'price', 'per', 'map', 'similar']], ['المواد الغذائية', ['gr']], ['نقل البترول', ['pe']], ['الأسئلة الشائعة', ['faq']],
   ['الفلاتر والبحث والخيارات', ['f', 'opt', 'search', 'common']], ['المفضلة والمقارنة والمشاركة', ['fav', 'cmp', 'recent', 'share', 'print', 'vid']], ['رسائل واتساب', ['wa', 'msg']]
 ];
 async function translationsView(main) {
@@ -342,7 +342,7 @@ async function dashboardView(main) {
     const kpi = (l, v) => h('div', { class: 'kpi' }, h('small', null, l), h('b', null, v.toLocaleString('en')));
     const topTbl = (title, rows) => h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, title), rows.length ? h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'العنصر'), h('th', null, 'المشاهدات'), h('th', null, 'نقرات واتساب'), h('th', null, 'طلبات'))), h('tbody', null, rows.map(r => h('tr', null, h('td', null, r.name), h('td', null, r.views), h('td', null, r.wa), h('td', null, r.leads || 0))))) : h('p', { class: 'muted' }, 'لا توجد بيانات في هذه الفترة.'));
     out.replaceChildren(
-      h('div', { class: 'grid4' }, kpi('إجمالي الزيارات', T.views), kpi('الصفحة الرئيسية', T.home), kpi('قسم السيارات', T.cars), kpi('القسم العقاري', T.realestate), kpi('الحبوب والبقوليات', T.grains), kpi('خدمات البترول', T.petroleum), kpi('زيارات صفحات التفاصيل', T.detail), kpi('نقرات واتساب', T.wa), kpi('طلبات العملاء', T.leads || 0), kpi('نسبة التحويل %', T.detail ? Math.round((T.leads + T.wa) / T.detail * 1000) / 10 : 0), kpi('متوسط الزيارات يومياً', Math.round(T.views / Math.max(1, Math.round((new Date(d.to) - new Date(d.from)) / 864e5) + 1)))),
+      h('div', { class: 'grid4' }, kpi('إجمالي الزيارات', T.views), kpi('الصفحة الرئيسية', T.home), kpi('قسم السيارات', T.cars), kpi('القسم العقاري', T.realestate), kpi('المواد الغذائية', T.grains), kpi('خدمات البترول', T.petroleum), kpi('زيارات صفحات التفاصيل', T.detail), kpi('نقرات واتساب', T.wa), kpi('طلبات العملاء', T.leads || 0), kpi('نسبة التحويل %', T.detail ? Math.round((T.leads + T.wa) / T.detail * 1000) / 10 : 0), kpi('متوسط الزيارات يومياً', Math.round(T.views / Math.max(1, Math.round((new Date(d.to) - new Date(d.from)) / 864e5) + 1)))),
       h('div', { class: 'bar' }, h('button', { class: 'btn', onclick: () => {
         const rows = [['النوع', 'العنصر', 'المشاهدات', 'واتساب', 'طلبات']];
         for (const t of Object.keys(d.top)) for (const r of d.top[t]) rows.push([t, r.name, r.views, r.wa, r.leads || 0]);

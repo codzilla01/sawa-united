@@ -179,7 +179,7 @@ const SHELL = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 const SEC_TITLES = {
   cars: { ar: 'تأجير السيارات', en: 'Car Rental', fr: 'Location de voitures' },
   realestate: { ar: 'العقارات', en: 'Real Estate', fr: 'Immobilier' },
-  grains: { ar: 'الحبوب والبقوليات', en: 'Grains & Pulses', fr: 'Céréales et légumineuses' },
+  grains: { ar: 'المواد الغذائية', en: 'Food Products', fr: 'Produits alimentaires' },
   petroleum: { ar: 'نقل البترول ومشتقاته', en: 'Petroleum Transportation', fr: 'Transport de pétrole' }
 };
 const ROUTE_RE = /^\/(ar|en|fr)(?:\/(cars|real-estate|grains|petroleum)(?:\/(\d+))?|\/(faq))?\/?$/;
