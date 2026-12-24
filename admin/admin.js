@@ -129,8 +129,13 @@ function buildForm(fields, values) {
   const eds = fields.map(fd => ({ fd, ed: editor(fd, values?.[fd.key]) }));
   const errBox = h('div', { class: 'errs', hidden: true });
   const el = h('div', { class: 'form' }, errBox);
-  let lastGroup = null;
-  for (const { fd, ed } of eds) { if (fd.group && fd.group !== lastGroup) { lastGroup = fd.group; el.append(h('h3', { class: 'group' }, fd.group)); } el.append(ed.el); }
+  const groups = new Map();
+  for (const x of eds) { const g = x.fd.group || ''; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(x); }
+  const WIDE = ['ml', 'mltext', 'images', 'videos', 'order', 'image', 'video'];
+  const secs = [...groups].map(([name, list]) => h('section', { class: 'fsec' }, name ? h('h3', { class: 'group' }, name) : null,
+    h('div', { class: 'fgrid' }, list.map(({ fd, ed }) => { if (WIDE.includes(fd.type)) ed.el.classList.add('wide'); return ed.el; }))));
+  if (groups.size > 1) el.append(h('nav', { class: 'chips', 'aria-label': 'أقسام النموذج' }, [...groups.keys()].map((name, i) => name ? h('button', { type: 'button', onclick: () => secs[i].scrollIntoView() }, name) : null)));
+  el.append(...secs);
   return { el, errBox, get: () => Object.fromEntries(eds.map(({ fd, ed }) => [fd.key, ed.get()])) };
 }
 function showErr(box, e) {
@@ -182,13 +187,13 @@ async function entityView(type, main) {
     const hasImg = ent.fields.some(f => f.key === 'images');
     if (!list.length) { body.replaceChildren(h('p', { class: 'muted' }, 'لا توجد عناصر بعد. اضغط «إضافة» للبدء.')); return; }
     body.replaceChildren(h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, hasImg ? h('th') : null, h('th', null, '#'), cols.map(c => h('th', null, c.label)), ent.fields.some(f => f.key === 'published') ? h('th', null, 'منشور') : null, h('th'))),
-      h('tbody', null, list.map(it => h('tr', null, hasImg ? h('td', null, it.images && it.images[0] ? h('img', { src: it.images[0], alt: '' }) : '') : null, h('td', null, it.id), cols.map(c => h('td', null, cell(c, it))), ent.fields.some(f => f.key === 'published') ? h('td', null, it.published === false ? '✕' : '✓') : null,
-        h('td', { style: 'white-space:nowrap' }, h('button', { class: 'btn sm', title: 'أعلى القائمة', 'aria-label': 'نقل لأعلى', onclick: () => move(it.id, 'up') }, '▲'), h('button', { class: 'btn sm', title: 'أسفل القائمة', 'aria-label': 'نقل لأسفل', onclick: () => move(it.id, 'down') }, '▼'), ' ', h('button', { class: 'btn sm', onclick: () => form(it) }, 'تعديل'), ' ', h('button', { class: 'btn sm', title: 'ينشئ نسخة مخفية يمكنك تعديلها ثم نشرها', onclick: async () => { const d = { ...it }; for (const k of ['id', 'type', 'created_at', 'sort']) delete d[k]; for (const k of ['name', 'title']) if (d[k] && typeof d[k] === 'object') d[k] = { ...d[k], ar: (d[k].ar || '') + ' (نسخة)' }; d.published = false; try { await api('/api/admin/items', 'POST', { type, data: d }); delete refCache[type]; toast('تم النسخ — النسخة الجديدة مخفية حتى تراجعها وتنشرها'); load(); } catch (e) { if (e.message !== ENDED_MSG) toast('تعذر النسخ', true); } } }, 'نسخ'), ' ', h('button', { class: 'btn sm del', onclick: async () => { if (!confirm('حذف هذا العنصر نهائياً؟ لا يمكن التراجع.')) return; try { await api('/api/admin/items/' + it.id, 'DELETE'); delete refCache[type]; toast('تم الحذف'); load(); } catch { toast('تعذر الحذف', true); } } }, 'حذف'))))))));
+      h('tbody', null, list.map(it => h('tr', null, hasImg ? h('td', null, it.images && it.images[0] ? h('img', { src: it.images[0], alt: '' }) : '') : null, h('td', null, it.id), cols.map(c => h('td', null, cell(c, it))), ent.fields.some(f => f.key === 'published') ? h('td', null, h('span', { class: 'badge ' + (it.published === false ? 'off' : 'ok') }, it.published === false ? 'مخفي' : 'منشور')) : null,
+        h('td', { class: 'acts-cell' }, h('button', { class: 'btn sm', title: 'أعلى القائمة', 'aria-label': 'نقل لأعلى', onclick: () => move(it.id, 'up') }, '▲'), h('button', { class: 'btn sm', title: 'أسفل القائمة', 'aria-label': 'نقل لأسفل', onclick: () => move(it.id, 'down') }, '▼'), ' ', h('button', { class: 'btn sm', onclick: () => form(it) }, 'تعديل'), ' ', h('button', { class: 'btn sm', title: 'ينشئ نسخة مخفية يمكنك تعديلها ثم نشرها', onclick: async () => { const d = { ...it }; for (const k of ['id', 'type', 'created_at', 'sort']) delete d[k]; for (const k of ['name', 'title']) if (d[k] && typeof d[k] === 'object') d[k] = { ...d[k], ar: (d[k].ar || '') + ' (نسخة)' }; d.published = false; try { await api('/api/admin/items', 'POST', { type, data: d }); delete refCache[type]; toast('تم النسخ — النسخة الجديدة مخفية حتى تراجعها وتنشرها'); load(); } catch (e) { if (e.message !== ENDED_MSG) toast('تعذر النسخ', true); } } }, 'نسخ'), ' ', h('button', { class: 'btn sm del', onclick: async () => { if (!confirm('حذف هذا العنصر نهائياً؟ لا يمكن التراجع.')) return; try { await api('/api/admin/items/' + it.id, 'DELETE'); delete refCache[type]; toast('تم الحذف'); load(); } catch { toast('تعذر الحذف', true); } } }, 'حذف'))))))));
   }
   function form(it) {
     const f = buildForm(ent.fields, it);
     main.replaceChildren(h('div', { class: 'bar' }, h('h1', { style: 'margin:0' }, it ? `تعديل ${ent.label} #${it.id}` : `إضافة ${ent.label}`)), f.el,
-      h('div', { class: 'bar', style: 'margin-top:18px' }, h('button', { class: 'btn gold', onclick: async e => {
+      h('div', { class: 'savebar' }, h('button', { class: 'btn gold', onclick: async e => {
         e.target.disabled = true;
         try { const data = f.get(); if (it) await api('/api/admin/items/' + it.id, 'PUT', { data }); else await api('/api/admin/items', 'POST', { type, data }); delete refCache[type]; toast('تم الحفظ'); entityView(type, main); }
         catch (er) { showErr(f.errBox, er); e.target.disabled = false; }
@@ -200,7 +205,7 @@ async function entityView(type, main) {
 /* ---------- settings ---------- */
 async function settingsView(main) {
   const vals = await api('/api/admin/settings'); const f = buildForm(schema.settings, vals);
-  main.replaceChildren(h('h1', null, 'المحتوى العام والإعدادات'), f.el, h('div', { class: 'bar', style: 'margin-top:18px' }, h('button', { class: 'btn gold', onclick: async e => {
+  main.replaceChildren(h('h1', null, 'المحتوى العام والإعدادات'), f.el, h('div', { class: 'savebar' }, h('button', { class: 'btn gold', onclick: async e => {
     e.target.disabled = true; try { await api('/api/admin/settings', 'PUT', f.get()); toast('تم حفظ الإعدادات'); } catch (er) { showErr(f.errBox, er); } e.target.disabled = false;
   } }, 'حفظ')));
 }
@@ -562,16 +567,31 @@ async function auditView(main) {
     rows.length ? h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'الوقت'), h('th', null, 'العملية'), h('th', null, 'التفاصيل'), h('th', null, 'العنوان'), h('th', null, 'النتيجة'))),
       h('tbody', null, rows.map(r => h('tr', null, h('td', { dir: 'ltr' }, new Date(r.ts.replace(' ', 'T') + 'Z').toLocaleString('ar-EG')), h('td', null, r.action), h('td', null, r.detail || ''), h('td', { dir: 'ltr' }, r.ip || ''), h('td', { style: 'color:var(--' + (r.ok ? 'ok' : 'bad') + ')' }, r.ok ? 'تم' : 'فشل')))))) : h('p', { class: 'muted' }, 'لا توجد عمليات مسجلة بعد.'));
 }
-const NAV = [['dashboard', 'الإحصائيات'], ['car', null], ['blocked', null], ['|'], ['property', null], ['|'], ['category', null], ['product', null], ['route', null], ['|'], ['petservice', null], ['|'], ['faq', null], ['|'], ['import', 'استيراد من Excel'], ['settings', 'المحتوى والإعدادات'], ['translations', 'نصوص الموقع'], ['leads', 'طلبات العملاء'], ['health', 'صحة المحتوى'], ['audit', 'سجل التعديلات'], ['backup', 'النسخ الاحتياطي'], ['account', 'الحساب']];
-function go(v) { view = v; render(); }
+const NAV = [['', ['dashboard', 'leads']], ['السيارات', ['car', 'blocked']], ['العقارات', ['property']], ['المواد الغذائية', ['category', 'product', 'route']], ['البترول', ['petservice']], ['المحتوى', ['faq', 'settings', 'translations', 'import']], ['النظام', ['health', 'audit', 'backup', 'account']]];
+const NAV_L = { dashboard: 'الإحصائيات', leads: 'طلبات العملاء', import: 'استيراد من Excel', settings: 'المحتوى والإعدادات', translations: 'نصوص الموقع', health: 'صحة المحتوى', audit: 'سجل التعديلات', backup: 'النسخ الاحتياطي', account: 'الحساب' };
+// stroke icons (24x24)
+const NAV_I = {
+  dashboard: 'M4 20V10M10 20V4M16 20v-7M22 20H2', leads: 'M4 5h16v11H9l-5 4z', car: 'M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2', blocked: 'M5 5h14v15H5zM5 9h14M9 3v4M15 3v4M9 13l6 4M15 13l-6 4',
+  property: 'M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6', category: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', product: 'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10', route: 'M6 19a2 2 0 100-4 2 2 0 000 4zM18 9a2 2 0 100-4 2 2 0 000 4zM8 17h8a3 3 0 000-6H9a3 3 0 010-6h7',
+  petservice: 'M12 3c4 5 6 8 6 11a6 6 0 01-12 0c0-3 2-6 6-11z', faq: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.500 1.200-1.500 2.300M12 17h.01', import: 'M12 3v12M7 10l5 5 5-5M4 20h16', settings: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
+  translations: 'M4 6h16M4 12h10M4 18h13', health: 'M3 12h4l2-6 4 12 2-6h6', audit: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', backup: 'M5 6c0-4 14-4 14 0s-14 4-14 0zM5 6v12c0 4 14 4 14 0V6M5 12c0 4 14 4 14 0', account: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6',
+  site: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5', logout: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9'
+};
+const navIcon = k => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: NAV_I[k] || '' }));
+function go(v) { view = v; render(); window.scrollTo({ top: 0, behavior: 'instant' }); }
 function render() {
   if (me.mustSetPassword) return forceSetPasswordView();
-  const side = h('aside', { class: 'side', id: 'side' }, h('img', { src: '/assets/img/logo.png', alt: 'SAWA UNITED' }),
-    NAV.map(([k, l]) => k === '|' ? h('hr') : h('button', { class: 'nav' + (view === k ? ' on' : ''), onclick: () => { side.classList.remove('open'); go(k); } }, l || schema.entities[k].plural)), h('hr'),
-    h('a', { class: 'nav', href: '/ar/', target: '_blank', style: 'display:block;padding:10px 12px;color:var(--silver)' }, 'عرض الموقع ↗'),
-    h('button', { class: 'nav', onclick: async () => { try { await api('/api/auth/logout', 'POST', {}); } catch {} location.href = '/'; } }, 'تسجيل الخروج'));
+  const toggle = open => side.classList.toggle('open', open);
+  const side = h('aside', { class: 'side', id: 'side', onkeydown: e => { if (e.key === 'Escape') toggle(false); } },
+    h('div', { class: 'brand' }, h('img', { src: '/assets/img/logo.png', alt: 'SAWA UNITED' }), h('div', null, h('b', null, 'SAWA UNITED'), h('small', null, 'لوحة التحكم'))),
+    h('nav', { class: 'navs', 'aria-label': 'أقسام اللوحة' }, NAV.map(([title, keys]) => [title ? h('div', { class: 'navgrp' }, title) : null,
+      keys.map(k => h('button', { type: 'button', class: 'nav' + (view === k ? ' on' : ''), 'aria-current': view === k ? 'page' : null, onclick: () => { toggle(false); go(k); } }, navIcon(k), NAV_L[k] || schema.entities[k].plural))])),
+    h('div', { class: 'sidefoot' },
+      h('a', { class: 'nav', href: '/ar/', target: '_blank' }, navIcon('site'), 'عرض الموقع'),
+      h('button', { type: 'button', class: 'nav out', onclick: async () => { try { await api('/api/auth/logout', 'POST', {}); } catch {} location.href = '/'; } }, navIcon('logout'), 'تسجيل الخروج')));
   const main = h('main');
-  $('#app').replaceChildren(h('div', { class: 'top' }, h('b', null, 'SAWA UNITED'), h('button', { class: 'btn', onclick: () => side.classList.toggle('open') }, '☰')), h('div', { class: 'shell' }, side, main));
+  $('#app').replaceChildren(h('div', { class: 'top' }, h('img', { src: '/assets/img/logo.png', alt: 'SAWA UNITED' }), h('button', { type: 'button', class: 'btn', 'aria-label': 'القائمة', onclick: () => toggle(true) }, '☰')),
+    h('div', { class: 'shell' }, side, h('div', { class: 'scrim', onclick: () => toggle(false) }), main));
   Promise.resolve().then(() => view === 'dashboard' ? dashboardView(main) : view === 'settings' ? settingsView(main) : view === 'import' ? importView(main) : view === 'translations' ? translationsView(main) : view === 'account' ? accountView(main) : view === 'backup' ? backupView(main) : view === 'leads' ? leadsView(main) : view === 'health' ? healthView(main) : view === 'audit' ? auditView(main) : entityView(view, main))
     .catch(e => { if (e.message !== ENDED_MSG) main.replaceChildren(h('p', { class: 'errs' }, 'حدث خطأ: ' + e.message)); });
 }
