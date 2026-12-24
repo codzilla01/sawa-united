@@ -263,7 +263,7 @@ async function pageHome() {
   };
   const tiles = h('div', { class: 'tiles' }, order.map(sec => {
     const el = h('button', { type: 'button', class: 'tile tl-' + sec, 'aria-expanded': 'false' }, S['img_' + sec] ? (() => { const im = h('img', { src: S['img_' + sec], alt: '', loading: 'lazy', onerror: () => im.remove() }); return im; })() : null, 
-      h('div', { class: 't' }, h('h3', null, t('nav.' + sec)), h('p', null, t('card.' + sec)), h('span', { class: 'go' }, t('home.explore') + (lang === 'ar' ? ' ←' : ' →'))));
+      h('div', { class: 't' }, h('h3', null, ml(S['card_title_' + sec]) || t('nav.' + sec)), h('p', null, ml(S['card_text_' + sec]) || t('card.' + sec)), h('span', { class: 'go' }, (ml(S['card_btn_' + sec]) || t('home.explore')) + (lang === 'ar' ? ' ←' : ' →'))));
     el.addEventListener('click', () => {
       if (matchMedia('(max-width: 900px), (hover: none)').matches) { const a = link(sectionPath(sec), ''); a.style.display = 'none'; document.body.append(a); a.click(); a.remove(); }
       else openPanel(sec);
