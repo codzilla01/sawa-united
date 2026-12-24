@@ -268,30 +268,80 @@ const TX_GROUPS = [
   ['الفلاتر والبحث والخيارات', ['f', 'opt', 'search', 'common']], ['المفضلة والمقارنة والمشاركة', ['fav', 'cmp', 'recent', 'share', 'print', 'vid']], ['رسائل واتساب', ['wa', 'msg']]
 ];
 async function translationsView(main) {
-  const ov = await api('/api/admin/translations'); const inputs = {};
-  const keys = Object.keys(I18N.en); const tbody = h('tbody'); const sections = [];
+  const ov = await api('/api/admin/translations');
+  const keys = Object.keys(I18N.en);
+  const def = (l, k) => I18N[l][k] || '';
+  const saved = {}, values = {};
+  for (const [l] of LANGS) for (const k of keys) saved[l + '|' + k] = values[l + '|' + k] = (ov[l] && ov[l][k]) || def(l, k);
   const groupOf = k => { const p = k.split('.')[0]; const g = TX_GROUPS.find(x => x[1].includes(p)); return g ? g[0] : 'أخرى'; };
-  const names = [...TX_GROUPS.map(g => g[0]), 'أخرى'];
-  const q = h('input', { placeholder: 'بحث عن مفتاح أو نص…' }), sel = h('select', null, h('option', { value: '' }, 'كل الأقسام'), names.map(n => h('option', { value: n }, n)));
-  const filter = () => { const s = q.value.toLowerCase(); for (const sec of sections) { let any = false; for (const tr of sec.rows) { const show = (!s || tr.dataset.s.includes(s)) && (!sel.value || sel.value === sec.name); tr.hidden = !show; if (show) any = true; } sec.head.hidden = !any; } };
-  q.addEventListener('input', filter); sel.addEventListener('change', filter);
-  for (const name of names) {
-    const ks = keys.filter(k => groupOf(k) === name); if (!ks.length) continue;
-    const head = h('tr', { class: 'txg' }, h('th', { colspan: 4, style: 'background:var(--card2,#1c1c20);text-align:start;padding:10px 12px' }, name + ' (' + ks.length + ')')); tbody.append(head);
-    const sec = { name, head, rows: [] }; sections.push(sec);
-    for (const k of ks) {
-      const tr = h('tr', { 'data-s': (k + ' ' + LANGS.map(([l]) => I18N[l][k]).join(' ')).toLowerCase() }, h('td', { dir: 'ltr', style: 'font-size:.78rem;color:var(--mute)' }, k));
-      for (const [l] of LANGS) { const i = h('input', { value: (ov[l] && ov[l][k]) || I18N[l][k] || '', dir: l === 'ar' ? 'rtl' : 'ltr' }); inputs[l + '|' + k] = i; tr.append(h('td', null, i)); }
-      tbody.append(tr); sec.rows.push(tr);
-    }
+  const groups = [...TX_GROUPS.map(g => g[0]), 'أخرى'].map(name => ({ name, keys: keys.filter(k => groupOf(k) === name) })).filter(g => g.keys.length);
+  const norm = v => String(v || '').toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+  const isEdited = k => LANGS.some(([l]) => values[l + '|' + k].trim() !== def(l, k) && values[l + '|' + k].trim() !== '');
+  const dirty = () => Object.keys(values).filter(id => values[id] !== saved[id]);
+  const tokens = t => (t.match(/\{\w+\}/g) || []);
+  let group = groups[0].name, query = '', onlyEdited = false;
+  const nav = h('div', { class: 'tx-nav', role: 'group', 'aria-label': 'أقسام النصوص' }), list = h('div', { class: 'tx-list' });
+  const status = h('span', { class: 'muted', role: 'status' });
+  const saveBtn = h('button', { type: 'button', class: 'btn gold', onclick: () => save() }, 'حفظ النصوص');
+  const undoBtn = h('button', { type: 'button', class: 'btn', onclick: () => { if (!confirm('التراجع عن كل التعديلات غير المحفوظة؟')) return; Object.assign(values, saved); draw(); } }, 'تراجع');
+  const bar = () => { const n = dirty().length; status.textContent = n ? 'تعديلات غير محفوظة: ' + n : 'كل التعديلات محفوظة'; status.classList.toggle('pending', !!n); saveBtn.disabled = !n; undoBtn.hidden = !n; };
+  const grow = t => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; };
+
+  const card = k => {
+    const badge = h('span', { class: 'tag tag-manual' }, 'معدّل'), reset = h('button', { type: 'button', class: 'linkbtn' }, '↺ استرجاع الأصلي');
+    const areas = [], syncs = [];
+    const state = () => { const e = isEdited(k); badge.hidden = reset.hidden = !e; };
+    const fields = LANGS.map(([l, name]) => {
+      const id = l + '|' + k, warn = h('small', { class: 'tx-warn' });
+      const t = h('textarea', { rows: 1, maxlength: 1000, dir: l === 'ar' ? 'rtl' : 'ltr', lang: l, placeholder: def(l, k) }); t.value = values[id];
+      const sync = () => {
+        const miss = tokens(def(l, k)).filter(x => !t.value.includes(x));
+        warn.textContent = !t.value.trim() ? 'فارغ: سيظهر النص الأصلي' : miss.length ? 'ينقص: ' + miss.join(' ') : '';
+        t.classList.toggle('dirty', values[id] !== saved[id]);
+      };
+      t.addEventListener('input', () => { values[id] = t.value; grow(t); sync(); state(); bar(); });
+      areas.push(t); syncs.push(sync); sync();
+      return h('label', null, h('span', null, name), t, warn);
+    });
+    reset.addEventListener('click', () => { LANGS.forEach(([l], i) => { values[l + '|' + k] = areas[i].value = def(l, k); grow(areas[i]); syncs[i](); }); state(); bar(); });
+    state();
+    return h('article', { class: 'tx' }, h('header', null, h('b', null, def('ar', k) || k), badge, h('code', { dir: 'ltr' }, k), reset), h('div', { class: 'tx-fields' }, fields));
+  };
+
+  function draw() {
+    const q = norm(query.trim());
+    const match = k => (!onlyEdited || isEdited(k)) && (!q || norm([k, ...LANGS.map(([l]) => values[l + '|' + k] + ' ' + def(l, k))].join(' ')).includes(q));
+    nav.replaceChildren(...groups.map(g => { const n = g.keys.filter(match).length; return h('button', { type: 'button', 'aria-pressed': String(!q && group === g.name), disabled: !n, onclick: () => { group = g.name; query = ''; search.value = ''; draw(); window.scrollTo({ top: 0 }); } }, h('span', null, g.name), h('small', null, n)); }));
+    // a search looks through every section; otherwise one section at a time
+    let shown = q ? groups : groups.filter(g => g.name === group);
+    if (!q && !shown[0].keys.some(match)) { const next = groups.find(g => g.keys.some(match)); if (next) { group = next.name; return draw(); } shown = []; }
+    const out = [];
+    for (const g of shown) { const ks = g.keys.filter(match); if (ks.length) out.push(h('h3', { class: 'tx-title' }, g.name), ...ks.map(card)); }
+    list.replaceChildren(...(out.length ? out : [h('div', { class: 'empty' }, h('b', null, onlyEdited && !q ? 'لم يُعدَّل أي نص بعد' : 'لا توجد نتائج'), h('span', null, 'جرّب كلمة أخرى، أو أزل التصفية.'))]));
+    list.querySelectorAll('textarea').forEach(grow);
+    bar();
   }
-  main.replaceChildren(h('h1', null, 'نصوص الموقع'), h('p', { class: 'muted' }, 'عدّل نصوص الموقع بالعربية والإنجليزية والفرنسية، مقسّمة بحسب الصفحة. محتوى السيارات والعقارات والمنتجات والخدمات والعبارة التعريفية يُعدَّل من صفحاتها. استخدم {name} وأمثالها كما هي داخل رسائل واتساب.'),
-    h('div', { class: 'bar' }, sel, q, h('button', { class: 'btn gold', onclick: async e => {
-      const out = { ar: {}, en: {}, fr: {} };
-      for (const [l] of LANGS) for (const k of keys) { const v = inputs[l + '|' + k].value.trim(); out[l][k] = v === (I18N[l][k] || '') ? '' : v; }
-      e.target.disabled = true; try { await api('/api/admin/translations', 'PUT', out); toast('تم حفظ نصوص الموقع'); } catch { toast('تعذر الحفظ', true); } e.target.disabled = false;
-    } }, 'حفظ النصوص')),
-    h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'المفتاح'), LANGS.map(([, n]) => h('th', null, n)))), tbody)));
+
+  async function save() {
+    if (!dirty().length) return;
+    const out = { ar: {}, en: {}, fr: {} };
+    for (const [l] of LANGS) for (const k of keys) { const v = values[l + '|' + k].trim(); out[l][k] = v === def(l, k) ? '' : v; }
+    saveBtn.disabled = true;
+    try {
+      await api('/api/admin/translations', 'PUT', out);
+      for (const [l] of LANGS) for (const k of keys) saved[l + '|' + k] = values[l + '|' + k] = out[l][k] || def(l, k);
+      toast('تم حفظ نصوص الموقع'); draw();
+    } catch (e) { if (e.message !== ENDED_MSG) toast('تعذر الحفظ', true); bar(); }
+  }
+
+  const search = h('input', { type: 'search', class: 'ld-search', placeholder: 'ابحث في كل النصوص…', 'aria-label': 'بحث في النصوص', oninput: () => { query = search.value; draw(); } });
+  const only = h('input', { type: 'checkbox', onchange: () => { onlyEdited = only.checked; draw(); } });
+  main.replaceChildren(h('div', { class: 'bar' }, h('h1', { style: 'margin:0' }, 'نصوص الموقع'), h('span', { class: 'sp' }), h('label', { class: 'tx-only' }, only, 'المعدَّلة فقط'), search),
+    h('details', { class: 'info' }, h('summary', null, 'ما الذي يُعدَّل هنا؟'), h('p', null, 'نصوص واجهة الموقع بالعربية والإنجليزية والفرنسية. محتوى السيارات والعقارات والمنتجات والخدمات والعبارة التعريفية يُعدَّل من صفحاتها. اترك الرموز مثل {name} كما هي داخل رسائل واتساب.')),
+    h('div', { class: 'tx-wrap' }, nav, list),
+    h('div', { class: 'savebar' }, status, h('span', { class: 'sp', style: 'flex:1' }), undoBtn, saveBtn));
+  draw();
+  leaveCheck = () => main.isConnected && dirty().length > 0;
 }
 
 /* ---------- charts ---------- */
@@ -669,7 +719,9 @@ const NAV_I = {
   site: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5', logout: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9'
 };
 const navIcon = k => svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: NAV_I[k] || '' }));
-function go(v) { view = v; render(); window.scrollTo({ top: 0, behavior: 'instant' }); }
+let leaveCheck = null;
+addEventListener('beforeunload', e => { if (leaveCheck && leaveCheck()) e.preventDefault(); });
+function go(v) { if (leaveCheck && leaveCheck() && !confirm('لديك تعديلات غير محفوظة. المغادرة دون حفظ؟')) return; leaveCheck = null; view = v; render(); window.scrollTo({ top: 0, behavior: 'instant' }); }
 function render() {
   if (me.mustSetPassword) return forceSetPasswordView();
   const toggle = open => side.classList.toggle('open', open);
