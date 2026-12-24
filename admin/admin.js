@@ -521,8 +521,6 @@ async function healthBanner(main) {
   let d; try { d = await api('/api/admin/health'); } catch { return; }
   const items = [];
   if (d.newLeads) items.push(h('div', null, '📩 ', d.newLeads + ' طلب جديد من العملاء بانتظار المتابعة. ', h('a', { href: '#', onclick: e => { e.preventDefault(); go('leads'); } }, 'فتح الطلبات')));
-  const days = d.lastFullDownload ? (Date.now() - new Date(d.lastFullDownload)) / 864e5 : Infinity;
-  if (days > 7) items.push(h('div', null, '💾 ', d.lastFullDownload ? 'آخر نسخة كاملة نزّلتها على جهازك كانت ' + ago(d.lastFullDownload) + '.' : 'لم تنزّل نسخة كاملة على جهازك بعد.', ' النسخ الحالية على نفس السيرفر؛ نزّل نسخة كاملة منعاً لفقدان البيانات. ', h('a', { href: '#', onclick: e => { e.preventDefault(); go('backup'); } }, 'صفحة النسخ الاحتياطي')));
   if (d.missingImages.length) items.push(h('div', null, '🖼 ', d.missingImages.length + ' صورة مرتبطة بالمحتوى غير موجودة على السيرفر. ', h('a', { href: '#', onclick: e => { e.preventDefault(); go('health'); } }, 'عرض القائمة')));
   if (items.length) main.prepend(h('div', { class: 'warn', style: 'margin-bottom:16px' }, items));
 }
@@ -531,6 +529,7 @@ async function healthView(main) {
   const edit = r => r.type === 'settings' ? h('button', { class: 'btn sm', onclick: () => go('settings') }, 'الإعدادات') : h('button', { class: 'btn sm', onclick: () => go(r.type) }, 'فتح القسم');
   main.replaceChildren(h('h1', null, 'صحة المحتوى'),
     h('p', { class: 'muted' }, 'آخر نسخة احتياطية على السيرفر: ' + (ago(d.lastBackup) || 'لا توجد') + ' (' + d.backupCount + ' نسخة). آخر نسخة كاملة نزّلتها: ' + (ago(d.lastFullDownload) || 'لم تنزّل بعد') + '.'),
+    h('p', { class: d.backupEmailError ? 'errs' : 'muted' }, !d.backupEmail ? '✉ إرسال النسخة الاحتياطية بالبريد: غير مفعّل (ينقص إعداد SMTP و BACKUP_EMAIL في الاستضافة).' : d.backupEmailError ? '✉ فشل آخر إرسال للنسخة الاحتياطية: ' + d.backupEmailError : '✉ إرسال النسخة الاحتياطية بالبريد: مفعّل. آخر إرسال: ' + (ago(d.lastBackupEmail) || 'لم يُرسل بعد') + '.'),
     h('p', { class: 'muted' }, d.emailAlerts ? '✉ إشعارات البريد للطلبات الجديدة: مفعّلة.' : '✉ إشعارات البريد للطلبات الجديدة: غير مفعّلة (تظهر الطلبات في صفحة «طلبات العملاء» فقط).'),
     d.missingImages.length ? h('div', null, h('p', { class: 'errs' }, d.missingImages.length + ' صورة مرتبطة بالمحتوى لكنها غير موجودة. أعد رفعها من صفحة العنصر.'),
       h('div', { class: 'tblw' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'النوع'), h('th', null, 'العنصر'), h('th', null, 'الملف المفقود'), h('th'))),

@@ -329,6 +329,20 @@ server.listen(0, async () => {
     ok(!/^Bcc:/mi.test(got[0] ? got[0].split('\r\n\r\n')[0] : ''), 'line breaks in the name cannot inject mail headers');
     for (const k of ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'NOTIFY_EMAIL']) delete process.env[k];
     smtp.close();
+    // backup on admin open, emailed without accounts
+    { const mails = []; const s2 = require('net').createServer(sock => { let d = false, m = ''; sock.write('220 fake\r\n'); sock.on('data', x => { const t = x.toString(); if (d) { m += t; if (/\r\n\.\r\n$/.test(m)) { d = false; mails.push(m); sock.write('250 ok\r\n'); } return; }
+        for (const l of t.split('\r\n').filter(Boolean)) { if (/^EHLO/.test(l)) sock.write('250 hi\r\n'); else if (/^AUTH/.test(l)) sock.write('334 VXNlcg==\r\n'); else if (/^MAIL|^RCPT/.test(l)) sock.write('250 ok\r\n'); else if (l === 'DATA') { d = true; sock.write('354 go\r\n'); } else if (l === 'QUIT') sock.write('221 bye\r\n'); else sock.write(Buffer.from(l, 'base64').toString() === 'x' ? '235 ok\r\n' : '334 UGFzcw==\r\n'); } }); });
+      await new Promise(r => s2.listen(0, '127.0.0.1', r));
+      Object.assign(process.env, { SMTP_HOST: '127.0.0.1', SMTP_PORT: String(s2.address().port), SMTP_SECURE: 'none', SMTP_USER: 'bot@example.com', SMTP_PASS: 'x', BACKUP_EMAIL: 'keeper@example.com', BACKUP_OPEN_GAP_MS: '0' });
+      await adm('/admin');
+      for (let i = 0; i < 100 && !mails.length; i++) await new Promise(r => setTimeout(r, 50));
+      const part = mails[0] && /filename="sawa-backup-[^"]+"\r\n\r\n([\s\S]+?)\r\n--sawa-/.exec(mails[0]);
+      const tar = part ? require('zlib').gunzipSync(Buffer.from(part[1], 'base64')) : Buffer.alloc(0);
+      ok(mails.length === 1 && /To: keeper@example.com/.test(mails[0]) && tar.includes('SQLite format 3'), 'opening the admin panel emails a database backup');
+      ok(tar.length > 1000 && !tar.includes('scrypt'), 'the emailed copy holds no password hashes');
+      ok((await adm('/api/admin/backups')).j.list.some(b => b.reason === 'open'), 'opening the admin panel stores a backup');
+      for (const k of ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'BACKUP_EMAIL', 'BACKUP_OPEN_GAP_MS']) delete process.env[k];
+      s2.close(); }
     // content health, audit log, restore comparison
     const hl = await adm('/api/admin/health');
     ok(hl.r.status === 200 && Array.isArray(hl.j.missingImages) && 'lastFullDownload' in hl.j, 'health endpoint answers');

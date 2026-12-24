@@ -455,6 +455,22 @@ route('POST', /^\/api\/admin\/password\/initial$/, async (req, res, ctx) => {
 
 
 // backups
+const setMeta = (k, v) => db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k, v);
+let lastOpenBackup = 0;
+// Every visit to the admin panel takes a backup (at most one per 5 minutes) and emails the database copy.
+async function backupOnOpen() {
+  if (Date.now() - lastOpenBackup < Number(process.env.BACKUP_OPEN_GAP_MS ?? 5 * 60 * 1000)) return;
+  lastOpenBackup = Date.now();
+  try {
+    const b = await backups.create('open');
+    const mail = require('./lib/mail'), cfg = mail.backupConfig();
+    if (!cfg) return;
+    const data = await backups.emailCopy(b.id);
+    if (data.length > 17 * 1024 * 1024) throw new Error('backup too large to email');
+    await mail.send({ subject: 'SAWA UNITED backup ' + b.id, text: 'نسخة احتياطية من قاعدة بيانات الموقع (دون الصور والفيديوهات ودون حسابات الدخول). تحتوي على بيانات طلبات العملاء، فاحفظها في مكان خاص.', attachment: { name: 'sawa-backup-' + b.id + '-db.tar.gz', data } }, cfg);
+    setMeta('last_backup_email', new Date().toISOString()); setMeta('backup_email_error', '');
+  } catch (e) { console.error('open backup failed:', e.message); try { setMeta('backup_email_error', String(e.message).slice(0, 200)); } catch {} }
+}
 route('GET', /^\/api\/admin\/backups$/, (req, res) => json(req, res, 200, { busy: backups.busy, list: backups.list() }), { admin: true });
 route('POST', /^\/api\/admin\/backups$/, async (req, res) => json(req, res, 201, await backups.create('manual')), { admin: true });
 route('POST', /^\/api\/admin\/backups\/upload$/, async (req, res) => json(req, res, 201, await backups.importUpload(req, 2 * 1024 * 1024 * 1024)), { admin: true });
@@ -587,7 +603,7 @@ route('GET', /^\/api\/admin\/audit$/, (req, res, { query }) => json(req, res, 20
 route('GET', /^\/api\/admin\/health$/, (req, res) => {
   const m = k => { const r = db.prepare('SELECT value FROM meta WHERE key=?').get(k); return r ? r.value : null; };
   const list = backups.list();
-  json(req, res, 200, { emailAlerts: !!mail.config(), newLeads: db.prepare("SELECT COUNT(*) c FROM leads WHERE status='new'").get().c, missingImages: missingImages(), lastFullDownload: m('last_full_download'), lastBackup: list[0] ? list[0].created : null, backupCount: list.length });
+  json(req, res, 200, { emailAlerts: !!mail.config(), backupEmail: !!mail.backupConfig(), lastBackupEmail: m('last_backup_email'), backupEmailError: m('backup_email_error'), newLeads: db.prepare("SELECT COUNT(*) c FROM leads WHERE status='new'").get().c, missingImages: missingImages(), lastFullDownload: m('last_full_download'), lastBackup: list[0] ? list[0].created : null, backupCount: list.length });
 }, { admin: true });
 
 /* ---------- server ---------- */
@@ -617,6 +633,7 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/admin' || pathname.startsWith('/admin-assets/')) {
       if (!auth.session(token)) return send(req, res, 404, 'Not found', { 'Content-Type': MIME['.txt'] });
+      if (pathname === '/admin') backupOnOpen(); // not awaited: the panel opens at once
       const file = pathname === '/admin' ? path.join(ROOT, 'admin', 'admin.html') : safeJoin(path.join(ROOT, 'admin'), pathname.slice('/admin-assets/'.length));
       return file ? serveFile(req, res, file, 'no-store') : send(req, res, 404, 'Not found');
     }
