@@ -83,7 +83,7 @@ h1,h2,h3{font-weight:700;letter-spacing:-.01em}
 .feature{background:linear-gradient(160deg,var(--feat),var(--ink) 60%);border:1px solid rgba(212,175,90,.35);border-radius:22px;padding:28px;box-shadow:var(--sh-3)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--sh-1);transition:transform .45s var(--ease),border-color .3s,box-shadow .45s var(--ease)}
 .card:hover{transform:translateY(-7px);border-color:rgba(212,175,90,.6);box-shadow:var(--sh-3)}
-.card .ph,.card>img{aspect-ratio:4/3;width:100%;object-fit:cover}
+.card .ph,.card>img{aspect-ratio:4/3;width:100%;height:auto;object-fit:cover}
 .card>img{transition:transform .6s var(--ease)}
 .card:hover>img{transform:scale(1.07)}
 .card.white>img{object-fit:contain;background:#fff;padding:8px}
@@ -284,3 +284,35 @@ html,body{top:0!important}.goog-text-highlight{background:none!important;box-sha
 /* section titles glow in the frame colour */
 .tile .t h3{color:rgb(var(--glow));text-shadow:0 0 8px rgba(var(--glow),.9),0 0 18px rgba(var(--glow),.55),0 1px 3px #000}
 .tile.tl-petroleum .t h3{color:#dfe3e8;text-shadow:0 0 8px rgba(223,227,232,.75),0 0 18px rgba(180,185,192,.5),0 1px 3px #000}
+
+/* home project cards: the whole picture on top (its lettering is part of the design), the text below it */
+button.tile{flex-direction:column;align-items:stretch;justify-content:flex-start;min-height:0;background:#111114}
+.tiles .tile::after{display:none}
+.tiles .tile img{position:static;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;opacity:1;display:block}
+.tiles .tile:hover img{opacity:1;transform:scale(1.05)}
+.tiles .tile .t{flex:1;padding:14px 16px 16px;background:#111114;gap:6px}
+.tiles .tile .go{margin-top:auto;padding-top:6px}
+@media(max-width:600px){.tiles .tile .t{padding:10px 12px 12px;gap:2px}.tiles .tile .go{padding-top:2px}}
+/* the open page is marked in the menu (the first item stays gold as the main project) */
+.nav a{position:relative}
+.nav a.on{color:var(--gt);background:rgba(212,175,90,.12);font-weight:700}
+.nav a.on::after{content:"";position:absolute;inset-inline:12px;bottom:2px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--g1),var(--g3))}
+/* page titles sit closer to the content */
+.sec.phead{padding:30px 0 22px}.phead .sub{margin-bottom:0}
+@media(max-width:600px){.sec.phead{padding:22px 0 16px}}
+.filters>.btn{border-color:var(--line);color:var(--silver);grid-column-end:-1;min-height:45px}
+.filters>.btn:hover{border-color:var(--gold);color:var(--gt)}
+/* detail pages: contact actions first, the utilities smaller under them; the photos stay in view */
+.info>.row{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.info>.row>*{grid-column:span 2}
+.info>.row>.wa-btn,.info>.row>.quote-btn{grid-column:span 3}
+.info>.row>.wa-btn:not(:has(~.quote-btn)){grid-column:1/-1}
+.info>.row>.btn:not(.quote-btn){min-height:40px;padding:6px 10px;border-color:var(--line);color:var(--silver);font-size:.86rem}
+.info>.row>.btn:not(.quote-btn):hover{border-color:var(--gold);color:var(--gt)}
+@media(max-width:600px){.info>.row>*{grid-column:span 3}.info>.row>.wa-btn,.info>.row>.quote-btn{grid-column:1/-1}}
+@media(min-width:861px) and (min-height:720px){.detail>.gal{position:sticky;top:96px;align-self:start}}
+/* a section with a single item shows it as one wide card */
+@media(min-width:700px){.grid>.card:only-child{grid-column:1/-1;flex-direction:row;max-width:780px}.grid>.card:only-child>.ph{width:48%;flex:none;height:auto;aspect-ratio:3/2}.grid>.card:only-child>img{flex:none;width:auto;height:auto;max-width:50%;max-height:460px;aspect-ratio:auto;align-self:center}.grid>.card:only-child .body{justify-content:center;padding:24px 28px}.grid>.card:only-child h3{font-size:1.35rem}}
+/* phone header: the three icons sit together */
+@media(max-width:900px){.hdr .tbtn{margin-inline-start:0}.hdr .wrap>.tbtn:first-of-type{margin-inline-start:auto}}
+@media(max-width:699px){.grid>.card:only-child:not(.hrow)>img{aspect-ratio:auto;max-height:480px;object-fit:contain}}

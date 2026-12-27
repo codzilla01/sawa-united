@@ -180,7 +180,7 @@ function gallery(images, white, sec) {
 function crumbs(sec, name) {
   return h('nav', { class: 'crumb wrap', 'aria-label': 'breadcrumb' }, link(L('/'), '', t('nav.home')), ' / ', name ? link(sectionPath(sec), '', t('nav.' + sec)) : t('nav.' + sec), name ? ' / ' + name : '');
 }
-function pageHead(sec, title, sub) { return h('section', { class: 'sec' }, h('div', { class: 'wrap' }, h('div', { class: 'sechead' }, h('div', null, h('div', { class: 'kicker' }, t('nav.' + sec)), h('h1', null, title), sub ? h('p', { class: 'sub' }, sub) : null)))); }
+function pageHead(sec, title, sub) { return h('section', { class: 'sec phead' }, h('div', { class: 'wrap' }, h('div', { class: 'sechead' }, h('div', null, t('nav.' + sec) !== title ? h('div', { class: 'kicker' }, t('nav.' + sec)) : null, h('h1', null, title), sub ? h('p', { class: 'sub' }, sub) : null)))); }
 
 /* ---------- cards ---------- */
 function carCard(c) {
@@ -645,7 +645,7 @@ async function route() {
   const isFaq = !!(m && m[4]); const sec = isFaq ? 'faq' : m && m[2] ? SEC_BY_SLUG[m[2]] : 'home'; const id = m && m[3];
   curSection = m ? sec : 'home';
   navEl.classList.remove('open');
-  navEl.querySelectorAll('a').forEach(a => a.classList.toggle('on', sec !== 'home' && a.classList.contains('nav-' + sec)));
+  navEl.querySelectorAll('a').forEach(a => { const on = sec !== 'home' && a.classList.contains('nav-' + sec); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   pageEl.replaceChildren(state('loading'));
   let node;
   try {
