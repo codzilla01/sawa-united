@@ -80,7 +80,7 @@ function editor(fd, value) {
       return { el: wrap(g), get: () => Object.fromEntries(LANGS.map(([l]) => [l, ins[l].value])) };
     }
     case 'select': {
-      const s = h('select', null, h('option', { value: '' }, '— اختر —'), fd.options.map(o => h('option', { value: o.v }, o.l)));
+      const s = h('select', null, h('option', { value: '' }, fd.empty || '— اختر —'), fd.options.map(o => h('option', { value: o.v }, o.l)));
       s.value = value ?? fd.default ?? ''; return { el: wrap(s), get: () => s.value };
     }
     case 'bool': {
@@ -213,6 +213,7 @@ async function settingsView(main) {
   const INFO = {
     'الصفحة الرئيسية': [1, 'الصفحة الرئيسية', 'العبارة التعريفية، ووصف الموقع في محركات البحث، وترتيب الأقسام.'],
     'نصوص بطاقات الأقسام (الشاشة الرئيسية)': [2, 'بطاقات الأقسام', 'العنوان والوصف ونص الزر لكل بطاقة. اترك الحقل فارغاً ليظهر النص الأصلي.'],
+    'خطوط الموقع': [2.5, 'خطوط الموقع', 'خط العناوين وخط النصوص، ويُطبَّقان على الموقع العام بعد الحفظ.'],
     'الهوية والصور': [3, 'الهوية والصور', 'الشعار، وصور الغلاف والبطاقات، والفيديو.'],
     'بيانات الشركة': [4, 'بيانات الشركة', 'اسم الشركة، والمقر، والدول التي تعمل فيها.'],
     'التواصل': [5, 'التواصل', 'رابط واتساب والهاتف والبريد.'],
@@ -242,6 +243,18 @@ async function settingsView(main) {
     const cards = fields.some(x => x.key.startsWith('card_title_'));
     const body = cards ? h('div', { class: 'scards' }, CARDS.filter(([k]) => fields.some(x => x.key === 'card_title_' + k)).map(c => cardBlock(fields, c)))
       : h('div', { class: 'fgrid' }, fields.map(fd => make(fd)));
+    if (fields.some(x => x.key === 'font_head')) {
+      const sample = h('h4', null, 'مجموعة سوا المتحدة · SAWA UNITED'), text = h('p', null, 'نستثمر اليوم لنصنع فرص الغد. أراضٍ وشقق للبيع والإيجار · 1234567890');
+      const loaded = new Set();
+      previews.push(() => [[sample, 'font_head'], [text, 'font_body']].forEach(([el, key]) => {
+        const n = eds[key].get();
+        if (n && !loaded.has(n)) { loaded.add(n); document.head.append(h('link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=' + n.replace(/ /g, '+') + ':wght@400;700&display=swap' })); }
+        // with no heading font chosen the site's headings follow the text font
+        const use = n || (key === 'font_head' ? eds.font_body.get() : '');
+        el.style.fontFamily = use ? '"' + use + '"' : '';
+      }));
+      body.append(h('div', { class: 'wide fontprev', 'aria-label': 'معاينة الخط' }, sample, text));
+    }
     return { g, title, el: h('section', { class: 'fsec', 'aria-label': title }, h('h3', { class: 'group' }, title), help ? h('p', { class: 'muted shelp' }, help) : null, body) };
   });
 

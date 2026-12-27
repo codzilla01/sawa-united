@@ -40,6 +40,16 @@ function h(tag, attrs, ...kids) {
   }
   add(e, kids); return e;
 }
+// Fonts picked in the admin panel. Only names from this list are loaded, so a stored value can't inject anything.
+const FONTS = ['Cairo','Tajawal','Almarai','Noto Kufi Arabic','Readex Pro','Changa','El Messiri','Amiri'];
+function applyFonts() {
+  const head = FONTS.includes(S.font_head) ? S.font_head : '', body = FONTS.includes(S.font_body) ? S.font_body : '';
+  if (!head && !body) return;
+  const fam = [...new Set([head, body].filter(Boolean))].map(n => 'family=' + n.replace(/ /g, '+') + ':wght@400;700').join('&');
+  const stack = n => '"' + n + '","IBM Plex Sans Arabic","IBM Plex Sans","Segoe UI",Tahoma,sans-serif';
+  document.head.append(h('link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?' + fam + '&display=swap' }),
+    h('style', null, (body ? 'html body,html[dir=rtl] body{font-family:' + stack(body) + '}' : '') + (head ? 'html body h1,html body h2,html body h3,html body h4{font-family:' + stack(head) + '}' : body ? 'html body h1,html body h2,html body h3,html body h4{font-family:inherit}' : '')));
+}
 const icon = name => { const s = document.createElement('span'); s.innerHTML = ICONS[name]; s.style.display = 'contents'; return s; };
 const t = (k, vars) => {
   let s = (OV[lang] && OV[lang][k]) || (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
@@ -815,7 +825,7 @@ async function openCmp() {
   document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   document.cookie = `lang=${lang}; path=/; max-age=31536000; SameSite=Lax`;
   const root = $('#root');
-  try { const b = await api('/api/public/bootstrap'); S = b.settings; OV = b.translations || {}; } catch { root.replaceChildren(state('error')); return; }
+  try { const b = await api('/api/public/bootstrap'); S = b.settings; OV = b.translations || {}; applyFonts(); } catch { root.replaceChildren(state('error')); return; }
   buildHeader(); buildFooter(); autoTranslate();
   pageEl = h('main', { class: 'page', id: 'main' });
   root.replaceChildren(h('a', { class: 'skip', href: '#main', 'aria-label': 'Skip to content / تخطي إلى المحتوى' }, '↓'), hdrEl, pageEl, footEl, waFloat());
