@@ -556,7 +556,7 @@ function buildFooter() {
     h('div', null, h('h4', null, t('footer.sections')), h('ul', null, ['cars', 'realestate', 'grains', 'petroleum'].map(s => h('li', null, link(sectionPath(s), '', t('nav.' + s)))), faqLi)),
     h('div', null, h('h4', null, t('footer.about')), h('ul', null, ml(S.hq) ? h('li', null, `${t('footer.hq')}: ${ml(S.hq)}`) : null, [S.phone, S.phone2].filter(Boolean).map((ph, i) => h('li', null, i === 0 ? `${t('footer.phone')}: ` : '', h('a', { href: 'tel:' + ph.replace(/[^\d+]/g, ''), dir: 'ltr' }, ph))), S.email ? h('li', null, h('a', { href: 'mailto:' + S.email }, S.email)) : null),
       socials.length ? h('div', { class: 'social-row' }, socials.map(([k, n]) => h('a', { href: S['social_' + k], target: '_blank', rel: 'noopener noreferrer', 'aria-label': n, title: n, class: 'social-btn sb-' + k }, socialIcon(k)))) : null)),
-    h('div', { class: 'copy' }, `© ${new Date().getFullYear()} ${ml(S.company_name)}. ${t('footer.rights')}`)));
+    h('div', { class: 'copy' }, h('div', null, `© ${new Date().getFullYear()} ${ml(S.company_name)}. ${t('footer.rights')}`), h('div', { class: 'credit' }, t('footer.by') + ' ', h('a', { href: 'https://deve10per.vercel.app', target: '_blank', rel: 'noopener', dir: 'ltr' }, 'Mohamed Elnil')))));
 }
 async function callEnter(code) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000); // a stalled connection ends as a network error

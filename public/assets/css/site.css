@@ -318,3 +318,5 @@ button.tile{flex-direction:column;align-items:stretch;justify-content:flex-start
 @media(max-width:699px){.grid>.card:only-child:not(.hrow)>img{aspect-ratio:auto;max-height:480px;object-fit:contain}}
 /* phone list cards: the favourite/compare buttons sit on the photo, not over the name */
 @media(max-width:600px){.card.hrow .ctools{inset-inline-end:auto;inset-inline-start:6px;top:6px}}
+
+.ftr .credit{margin-top:6px}.ftr .credit a{color:var(--gt);font-weight:600;display:inline-block;padding:4px 2px}.ftr .credit a:hover{text-decoration:underline}
