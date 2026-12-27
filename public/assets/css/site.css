@@ -316,3 +316,5 @@ button.tile{flex-direction:column;align-items:stretch;justify-content:flex-start
 /* phone header: the three icons sit together */
 @media(max-width:900px){.hdr .tbtn{margin-inline-start:0}.hdr .wrap>.tbtn:first-of-type{margin-inline-start:auto}}
 @media(max-width:699px){.grid>.card:only-child:not(.hrow)>img{aspect-ratio:auto;max-height:480px;object-fit:contain}}
+/* phone list cards: the favourite/compare buttons sit on the photo, not over the name */
+@media(max-width:600px){.card.hrow .ctools{inset-inline-end:auto;inset-inline-start:6px;top:6px}}
